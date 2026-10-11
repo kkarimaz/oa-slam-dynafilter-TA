@@ -15,7 +15,7 @@ Ganti `run` di baris `cd .../run_N` dan argumen terakhir jadi `run_1`, `run_2`, 
 run berkali-kali manual (biar gak numpuk di folder yang sama).
 
 ```bash
-REPO=/home/khansa/Documents/coding/oa-slam-yolov8n-seg
+REPO=/home/itmcs/khansa/oa-slam-yolov8n-seg
 VOCAB="$REPO/Vocabulary/ORBvoc.txt"
 ONNX="$REPO/yolov8n-seg.onnx"
 ```
@@ -24,7 +24,7 @@ ONNX="$REPO/yolov8n-seg.onnx"
 ```bash
 mkdir -p "$REPO/benchmark_results/result_TUM_fr3_sitting_xyz/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_sitting_xyz/rgbd_dataset_freiburg3_sitting_xyz/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_sitting_xyz/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -32,7 +32,7 @@ mkdir -p "$REPO/benchmark_results/result_TUM_fr3_sitting_xyz/run_record" && cd "
 ```bash
 mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_half/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_walking_halfsphere/rgbd_dataset_freiburg3_walking_halfsphere/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -40,7 +40,7 @@ mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_half/run_record" && cd 
 ```bash
 mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_xyz/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_walking_xyz/rgbd_dataset_freiburg3_walking_xyz/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_xyz/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -48,7 +48,7 @@ mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_xyz/run_record" && cd "
 ```bash
 mkdir -p "$REPO/benchmark_results/result_TUM_fr2_desk_w_person/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM2.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr2_desk_w_person/rgbd_dataset_freiburg2_desk_with_person/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -56,7 +56,7 @@ mkdir -p "$REPO/benchmark_results/result_TUM_fr2_desk_w_person/run_record" && cd
 ```bash
 mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_static/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_walking_static/rgbd_dataset_freiburg3_walking_static/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_static/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -64,7 +64,7 @@ mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_static/run_record" && c
 ```bash
 mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_rpy/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_walking_rpy/rgbd_dataset_freiburg3_walking_rpy/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_rpy/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -72,7 +72,7 @@ mkdir -p "$REPO/benchmark_results/result_TUM_fr3_walking_rpy/run_record" && cd "
 ```bash
 mkdir -p "$REPO/benchmark_results/result_rgbd_bonn_crowd/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_crowd/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -80,7 +80,7 @@ mkdir -p "$REPO/benchmark_results/result_rgbd_bonn_crowd/run_record" && cd "$_"
 ```bash
 mkdir -p "$REPO/benchmark_results/result_rgbd_bonn_person_track/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_person_tracking/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -88,7 +88,7 @@ mkdir -p "$REPO/benchmark_results/result_rgbd_bonn_person_track/run_record" && c
 ```bash
 mkdir -p "$REPO/benchmark_results/result_rgbd_bonn_crowd2/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM3.yaml" \
-  /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_crowd2/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd2/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -96,7 +96,7 @@ mkdir -p "$REPO/benchmark_results/result_rgbd_bonn_crowd2/run_record" && cd "$_"
 ```bash
 mkdir -p "$REPO/benchmark_results/result_fr1_desk2/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM1.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr1_desk2/rgbd_dataset_freiburg1_desk2/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_desk2/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -104,7 +104,7 @@ mkdir -p "$REPO/benchmark_results/result_fr1_desk2/run_record" && cd "$_"
 ```bash
 mkdir -p "$REPO/benchmark_results/result_fr1_room/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM1.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr1_room/rgbd_dataset_freiburg1_room/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_room/rgb.txt \
   "$ONNX" null points+objects run
 ```
 
@@ -112,7 +112,7 @@ mkdir -p "$REPO/benchmark_results/result_fr1_room/run_record" && cd "$_"
 ```bash
 mkdir -p "$REPO/benchmark_results/result_fr2_pioneer_slam/run_record" && cd "$_"
 "$REPO/bin/oa-slam" "$VOCAB" "$REPO/Cameras/TUM2.yaml" \
-  /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr2_pioneer_slam/rgbd_dataset_freiburg2_pioneer_slam/rgb.txt \
+  /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_pioneer_slam/rgb.txt \
   "$ONNX" null points+objects run
 ```
 

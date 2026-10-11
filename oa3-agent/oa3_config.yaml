@@ -5,12 +5,12 @@
 # =====================================================================================
 
 project:
-  oa_slam_root: /home/khansa/Documents/coding/oa-slam-yolov8n-seg   # this fork's repository root = working directory of the run
+  oa_slam_root: /home/itmcs/khansa/oa-slam-yolov8n-seg   # this fork's repository root = working directory of the run
   executable: ./bin/oa-slam
   vocabulary: Vocabulary/ORBvoc.txt
   reloc_mode: points+objects                    # 'points' | 'objects' | 'points+objects'  -> matches every run done so far on this fork;
                                                  # VERIFY against the manuscript text before the smoke test, this is an inferred value, not confirmed from the paper.
-  ignore_file: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/oa3-agent/config/ignore_none.txt   # must exist (preflight checks) AND be non-empty-string (an empty "" collapses in the shell
+  ignore_file: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/config/ignore_none.txt   # must exist (preflight checks) AND be non-empty-string (an empty "" collapses in the shell
                                                  # command and shifts every later positional arg by one slot) -- an actually-empty file
                                                  # ignores zero categories, same net effect as the missing-file fallback this fork prints
                                                  # a warning for.
@@ -37,35 +37,35 @@ datasets:
   fr3_walking_half:
     dataset: TUM
     set: dynamic
-    seq_dir: /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_walking_halfsphere/rgbd_dataset_freiburg3_walking_halfsphere
-    frames_list: /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_walking_halfsphere/rgbd_dataset_freiburg3_walking_halfsphere/rgb.txt
-    gt: /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr3_walking_halfsphere/rgbd_dataset_freiburg3_walking_halfsphere/groundtruth.txt
-    yaml: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
-    det_json: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/oa3-agent/detections/fr3_walking_half_yolov8n.json
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/detections/fr3_walking_half_yolov8n.json
   fr2_desk_w_person:
     dataset: TUM
     set: dynamic
-    seq_dir: /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr2_desk_w_person/rgbd_dataset_freiburg2_desk_with_person
-    frames_list: /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr2_desk_w_person/rgbd_dataset_freiburg2_desk_with_person/rgb.txt
-    gt: /media/khansa/KINGSTON/Dataset/TUM_RGBD/fr2_desk_w_person/rgbd_dataset_freiburg2_desk_with_person/groundtruth.txt
-    yaml: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/Cameras/TUM2.yaml
-    det_json: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/oa3-agent/detections/fr2_desk_w_person_yolov8n.json
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM2.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/detections/fr2_desk_w_person_yolov8n.json
   bonn_person_track:
     dataset: Bonn
     set: dynamic
-    seq_dir: /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_person_tracking
-    frames_list: /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_person_tracking/rgb.txt
-    gt: /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_person_tracking/groundtruth.txt
-    yaml: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
-    det_json: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/oa3-agent/detections/bonn_person_track_yolov8n.json
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/detections/bonn_person_track_yolov8n.json
   bonn_crowd:                                   # negative control: reproducible to +/-2 % in the repeated-run campaign
     dataset: Bonn
     set: dynamic
-    seq_dir: /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_crowd
-    frames_list: /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_crowd/rgb.txt
-    gt: /media/khansa/KINGSTON/Dataset/BONN/rgbd_bonn_crowd/groundtruth.txt
-    yaml: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
-    det_json: /home/khansa/Documents/coding/oa-slam-yolov8n-seg/oa3-agent/detections/bonn_crowd_yolov8n.json
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/detections/bonn_crowd_yolov8n.json
 
 ablation:
   runs_per_cell: 3

@@ -31,6 +31,7 @@
 #include "Utils.h"
 // #include "Utils.h"
 #include <ImageDetections.h>
+#include <TRTDetector.h>
 #include <System.h>
 #include <experimental/filesystem>
 #include <nlohmann/json.hpp>
@@ -150,9 +151,20 @@ int main(int argc, char **argv)
         detections_file, classes_to_ignore);
     detect_from_file = true;
   }
+  else if (extension == "engine")
+  { // TensorRT engine (Jetson / GPU)
+#ifdef USE_TENSORRT
+    detector = std::make_shared<ORB_SLAM2::TRTDetector>(detections_file,
+                                                        classes_to_ignore);
+    detect_from_file = false;
+#else
+    std::cerr << "This build has no TensorRT support; .engine models cannot be used.\n";
+    return 1;
+#endif
+  }
   else
   {
-    std::cout << "Invalid detection file. It should be .json or .onnx\n"
+    std::cout << "Invalid detection file. It should be .json, .onnx or .engine\n"
                  "No detections will be obtained.\n";
   }
 

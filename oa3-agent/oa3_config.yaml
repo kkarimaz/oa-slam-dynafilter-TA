@@ -38,6 +38,10 @@ datasets:
   # score threshold 0.5 hardcoded in ObjectDetector::detect, src/ImageDetections.cc) -- only the
   # detection SOURCE changed (live inference vs precomputed JSON), not the model or its thresholds.
   # Every dataset below points at the same model file; detection is no longer dataset-specific.
+  # Jetson (branch jetson), 2026-10-13: det_json points at yolov8n-seg.engine instead -> TRTDetector
+  # (src/TRTDetector.cc). Engine = TensorRT 8.5.2, FP32, input 1x3x320x320, built from the same
+  # yolov8n-seg.onnx (outputs match the ONNX to ~3e-6 relative); post-processing and the 0.5
+  # threshold are copied unchanged from ObjectDetector, so only the inference backend differs.
   fr3_walking_half:
     dataset: TUM
     set: dynamic
@@ -45,7 +49,7 @@ datasets:
     frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/rgb.txt
     gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/groundtruth.txt
     yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
-    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.onnx
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.engine
   fr2_desk_w_person:
     dataset: TUM
     set: dynamic
@@ -53,7 +57,7 @@ datasets:
     frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/rgb.txt
     gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/groundtruth.txt
     yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM2.yaml
-    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.onnx
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.engine
   bonn_person_track:
     dataset: Bonn
     set: dynamic
@@ -61,7 +65,7 @@ datasets:
     frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/rgb.txt
     gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/groundtruth.txt
     yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
-    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.onnx
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.engine
   bonn_crowd:                                   # negative control: reproducible to +/-2 % in the repeated-run campaign
     dataset: Bonn
     set: dynamic
@@ -69,7 +73,7 @@ datasets:
     frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/rgb.txt
     gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/groundtruth.txt
     yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
-    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.onnx
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg.engine
 
 ablation:
   runs_per_cell: 3
@@ -125,9 +129,9 @@ ablation:
   control_tolerance_rel: 0.25                   # flag the setup if the control sequence moves by more than 25 % in any cell
 
 execution:
-  results_root: results_oa3_realtime_cpu         # separate from results_oa3/ (the old JSON-based campaign) so the
-                                                  # runner's resume logic doesn't skip these as "already done" --
-                                                  # the two are not comparable (different detection source).
+  results_root: results_oa3_realtime_gpu         # Jetson/TensorRT campaign. Must NOT reuse results_oa3_realtime_cpu
+                                                  # (CPU campaign) or results_oa3/ (JSON campaign): the runner's resume
+                                                  # logic would skip those runs as "already done".
   cwd: oa_slam_root                             # oa_slam_root | run_dir   (working directory of the executable)
   interleave: true                              # sequence-major, cells alternated within each run index (limits drift bias)
   sleep_between_runs_s: 5

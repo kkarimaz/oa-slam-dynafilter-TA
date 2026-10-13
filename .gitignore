@@ -11,6 +11,7 @@ Thirdparty/*/lib/
 Vocabulary/*.txt
 *.onnx
 *.pt
+*.engine
 
 # benchmark run outputs: keep the small summary CSVs, skip the heavy per-run
 # map/feature dumps and scratch logs

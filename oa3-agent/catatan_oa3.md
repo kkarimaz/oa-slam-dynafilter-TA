@@ -376,3 +376,156 @@ sequential" versi real-time, ini pekerjaan tambahan yang belum dilakukan.
 (`config_used.yaml`, `platform.json`, `OA3_report.md`, 3 figure, `oa3_results.csv`, seluruh raw
 per-run `run.log`/`meta.json`/`eval.json`/trajectory), tapi interpretasinya butuh catatan di bagian
 ini (terutama soal control-check `P2_high` dan limitasi section 4/7 report).
+
+## 16. Campaign ketiga: deteksi real-time GPU (TensorRT) di Jetson — 2026-10-13/14
+
+**Tujuan**: matrix 108 run yang SAMA PERSIS dengan campaign CPU di bagian 15 (9 cell x 4 sekuens x 3
+ulangan, parameter sama, model/bobot/conf 0.5/ORB/kamera sama). Satu-satunya yang beda adalah backend
+inference (TensorRT di GPU, bukan OpenCV DNN di CPU). Tujuannya membandingkan akurasi **dan** komputasi.
+Dikerjakan di branch `jetson` (bukan `main`).
+
+**Platform**: Jetson AGX Xavier, L4T R35.5 / JetPack 5.1.3, aarch64, 8 core, 30 GB RAM. CUDA 11.4,
+cuDNN 8.6, TensorRT 8.5.2.2, OpenCV 4.10 (CUDA build di /usr/local), Python 3.8.10.
+`nvpmodel` = **MAXN**. **`jetson_clocks` TIDAK aktif** (butuh sudo, mesin dipakai bersama), jadi
+frekuensi CPU/GPU masih diatur DVFS. Ini kondisi pengukuran yang perlu disebut di naskah. Saat campaign
+berjalan tidak ada job berat dari user lain (baseline RAM sebelum mulai 5.26 GB).
+
+### Perubahan yang dibuat (branch `jetson`, satu commit per concern, tanpa co-author)
+
+1. `c5ce3e5` merge `origin/main` ke `jetson` (bagian 15 + config real-time CPU). Konflik hanya di
+   `det_json`, yang di-resolve ke path Jetson. `osmap.pb.*` versi Jetson (protoc 3.6.1) TIDAK ditimpa.
+2. `8354d38` config: `ignore_file` cell `P3_noperson` / `P1best_P2best_noperson` diarahkan ke path repo
+   Jetson. Path laptop dari merge tidak ada di Jetson.
+3. `6a8a751` **detector baru `TRTDetector`** (`include/TRTDetector.h`, `src/TRTDetector.cc`) yang
+   memakai API TensorRT 8.5 asli (`deserializeCudaEngine`, `enqueueV2`, buffer `cudaMalloc`, satu CUDA
+   stream). Binding diidentifikasi berdasarkan **peran** (input / output 3-D deteksi / output 4-D
+   proto), bukan indeks, karena urutan engine (`images`, `output1` protos, `output0` deteksi) berbeda
+   dari ONNX. Post-processing (transpose, skor + `ignored_cats_`, NMS 0.5/0.45, mask sigmoid + crop)
+   **disalin verbatim** dari `ObjectDetector::detect()`. `ObjectDetector` sendiri tidak diubah,
+   sehingga campaign CPU tetap reproducible. CMake: TensorRT opsional (`find_library(nvinfer)`, define
+   `USE_TENSORRT`); build tanpa TensorRT tetap jalan, hanya tidak punya jalur `.engine`.
+4. `7f806b7` `Examples/oa-slam.cc`: argumen deteksi berekstensi `.engine` → `TRTDetector`.
+5. `4ddbe39` `.gitignore`: `*.engine`. Engine terikat ke versi TRT/GPU, jadi tidak di-commit.
+6. `7c6eb5b` `oa3_config.yaml`: keempat `det_json` → `yolov8n-seg.engine`;
+   `results_root: results_oa3_realtime_gpu`.
+
+**Engine** `yolov8n-seg.engine` (root repo, untracked): TRT 8.5.2 plan, **FP32**, input 1x3x320x320
+(sama dengan ONNX). Dicek dengan satu frame: output identik dengan `yolov8n-seg.onnx` sampai selisih
+relatif ~3e-6, jadi model/bobotnya sama dan hanya backend yang berbeda. md5: onnx
+`6832bc4b1b512af13e9bf40d34c563c3`, engine `a5d0ccdf9e031e66a78dee67d737240a`. **Belum dicek**: apakah
+md5 ONNX di laptop sama (kalau beda, campaign CPU dan GPU memakai bobot berbeda).
+
+### Smoke test
+
+Manual, `bonn_crowd` default, mesin yang SAMA (Jetson), engine vs ONNX lewat OpenCV DNN CPU:
+
+| | TensorRT (`.engine`) | OpenCV DNN CPU (`.onnx`) |
+|---|---|---|
+| detection_ms mean (median) | 24.0 (24) | 82.0 (81) |
+| FRAME ms mean (median), end-to-end | 84.5 (83.3) | 137.9 (136.9) |
+| frame ter-track | 903/928 | 903/928 |
+| ATE median / RMSE (m) | 0.081 / 0.089 | 0.086 / 0.105 |
+
+Forward pass murni TRT ~5 ms. Sisa ~19 ms dari 24 ms adalah pre/post-processing di CPU (blobFromImage,
+loop skor 2100 kandidat, decode mask ke resolusi penuh), yang identik dengan versi CPU.
+
+Smoke harness (`bonn_crowd` default + `P1_tight` run01): keduanya `ok`, coverage 0.973,
+`effective_mismatch {}`. Kedua run ini dipakai ulang oleh runner (`skipped (done)=2`). git_head-nya sama
+(`7c6eb5b`) dengan 106 run lainnya, jadi semua 108 `meta.json` mencatat commit yang sama.
+
+### Hasil campaign (22:58 → 04:53, ~5 j 55 m)
+
+`python -m oa3.runner` → `ok=76, low_coverage=30, skipped(done)=2`, **0 failed, 0 timeout**. Evaluate:
+108/108 terevaluasi, `ok=78, low_coverage=30`, **effective_mismatch `{}` di semua 108 run**. Report
+§3: control `bonn_crowd` **stabil**. Tidak ada cell yang melewati ±25 %; terbesar `P2_low` −23.1 % dan
+`P1best_P2low` −20.6 %. Flag `P2_high` −25.2 % di campaign CPU (bagian 15) **tidak** muncul di GPU
+(+2.1 %).
+
+- `low_coverage`: 27 dari 30 di `bonn_person_track` (semua cell x ulangan), pola sama persis dengan
+  campaign JSON dan CPU. Sisanya 3 run: `fr3_walking_half default run02` (0.88),
+  `fr2_desk_w_person P2_high run02` (0.42), `fr2_desk_w_person P1best_P2low run01` (0.84).
+- **Outlier ekstrem (ATE RMSE > 3 m, semua jump=1)**: 8 run. `fr3_walking_half`: default r3
+  (10.99), P3_noperson r3 (48.5), P1best_P2high r1 (41.6) **dan r2 (59.7)**, P1best_P2best_noperson r1
+  (48.7). `fr2_desk_w_person`: P2_low r2 (52.2), P3_noperson r2 (206.3), P1best_P2low r1 (176.7).
+  Jumlahnya lebih banyak dari campaign CPU (bagian 15: 2 outlier). Pada `fr3_walking_half
+  P1best_P2high`, 2 dari 3 run meledak, sehingga **median sel itu sendiri ikut rusak (41.57 m)**.
+  Kriteria median tidak bisa melindungi kasus ini.
+
+**Sequential/greedy, kriteria yang sama dengan bagian 10-12** (median ATE RMSE per sekuens dari 3
+ulangan, dirata-rata di 3 sekuens dinamis, `bonn_crowd` dikecualikan):
+
+| Tahap | Sel | fr3_walking_half | fr2_desk_w_person | bonn_person_track | Skor |
+|---|---|---|---|---|---|
+| 1 | `default` | 1.5870 | 0.9706 | 0.3664 | 0.9747 |
+| 1 | `P1_loose` (0.10/0.15) | 0.4430 | 1.3971 | 0.3685 | 0.7362 |
+| 1 | `P1_tight` (0.40/0.50) | 0.4453 | 1.3030 | 0.3783 | **0.7089** |
+| 2 | `P1best_P2low` (MIN_OBS=5) | 0.4319 | 0.4877 | 0.3628 | **0.4275** |
+| 2 | `P1_loose` (MIN_OBS=10) | 0.4430 | 1.3971 | 0.3685 | 0.7362 |
+| 2 | `P1best_P2high` (MIN_OBS=20) | 41.5748 | 1.3316 | 0.3807 | 14.4290 |
+| 3 | `P1_loose` (person dipakai) | 0.4430 | 1.3971 | 0.3685 | 0.7362 |
+| 3 | `P1best_P2best_noperson` | 0.4683 | 1.0843 | 0.3626 | **0.6384** |
+| ref | `P2_low` (OFAT) | 0.4378 | 1.4177 | 0.3724 | 0.7426 |
+| ref | `P2_high` (OFAT) | 0.4420 | 0.3446 | 0.3888 | 0.3918 |
+| ref | `P3_noperson` (OFAT) | 0.5431 | 0.4487 | 0.3586 | 0.4501 |
+
+**Interpretasi (laporan skor, bukan keputusan asisten):**
+- Cell sequential di config (`P1best_*`) **di-hardcode dari pemenang campaign JSON** (P1_loose,
+  MIN_OBS=10). Di GPU pemenang tahap 1 justru `P1_tight`, tetapi selisihnya tipis (0.709 vs 0.736).
+  Akibatnya tahap 2-3 di GPU **tidak** mengikuti pemenangnya sendiri: tahap 2 dikondisikan pada
+  P1_loose, dan tahap 3 dikondisikan pada MIN_OBS=10, padahal pemenang tahap 2 di GPU adalah MIN_OBS=5.
+  Greedy yang konsisten untuk GPU butuh cell tambahan (mis. `P1tight_P2low/high`), dan itu **belum
+  dijalankan**.
+- Skor didominasi `fr2_desk_w_person`, yang spread antar-run-nya besar (dalam satu sel bisa 0.25 sampai
+  1.6 m, ditambah outlier ratusan meter). Dengan n=3, hampir semua perbedaan antar sel masih di dalam
+  variasi run-to-run. Report §4 juga mencatat "ranges separated" hanya di 1 kasus (`P2_high` di fr2).
+  Jadi kesimpulannya lebih aman ditulis sebagai "akurasi tidak sensitif secara konsisten terhadap
+  parameter ini", bukan "kombinasi X menang".
+- Peringatan bagian 13 tetap berlaku: `OA3_report.md` §4/§7 memakai mean±SD (mis. "+1547.2 %" untuk
+  `P2_low` di fr2), jadi **jangan dikutip**. Gunakan tabel median di atas atau `oa3_results.csv`.
+
+### Komputasi (GPU, dari skrip/log, 108 run)
+
+| sekuens | track_ms mean / median (end-to-end per frame) | ≈ FPS | detection_ms mean / median / p95 |
+|---|---|---|---|
+| fr3_walking_half | 94.3 / 92.9 | 10.8 | 23.6 / 23.3 / 25.3 |
+| fr2_desk_w_person | 125.2 / 122.7 | 8.2 | 23.2 / 23.0 / 24.8 |
+| bonn_person_track | 78.2 / 77.3 | 12.9 | 23.0 / 22.0 / 25.3 |
+| bonn_crowd | 76.4 / 76.4 | 13.1 | 23.6 / 22.8 / 25.3 |
+| **semua** | 93.5 (mean) / 82.2 (median) | | 23.3 (mean) / 23.0 (median of medians) |
+
+`track_ms` = t1→t2 di `Examples/oa-slam.cc`: load gambar + CLAHE/blur + deteksi + `TrackMonocular`.
+`detection_ms` = `detection_ms.csv` per run, yang **tidak** diagregasi `oa3.evaluate`; dihitung manual.
+Waktu deteksi stabil (~23 ms) di semua sekuens. Perbedaan `track_ms` antar sekuens datang dari bagian
+SLAM (ORB + objek), bukan dari detektor.
+
+tegrastats (1 Hz, hanya selama window run; power rail tidak terbaca tanpa sudo): CPU rata-rata 23 %
+(8 core, maks 71 %), GPU (GR3D) rata-rata 15 % (bursty, puncak 99 % per deteksi), RAM sistem 5.6-6.5 GB
+(baseline idle 5.26 GB termasuk user lain), suhu GPU maks 42 °C, CPU maks 44 °C. **Tidak ada thermal
+throttling.**
+
+**Perbandingan CPU vs GPU**: angka campaign CPU (`results_oa3_realtime_cpu`, laptop) **tidak ada di
+Jetson**, jadi perbandingan lintas-mesin belum dihitung. Perbandingan yang sudah bisa dibuat, di
+hardware yang sama (Jetson, smoke `bonn_crowd`): deteksi 82 → 24 ms (**3.4x**), frame end-to-end
+138 → 84.5 ms (**1.6x**, ~7.3 → ~11.8 FPS). Perlu diingat: perbandingan laptop-CPU vs Jetson-GPU
+mencampur dua variabel (hardware dan backend). Kalau tujuannya mengisolasi efek backend, perbandingan
+yang bersih adalah Jetson-ONNX vs Jetson-TRT. Untuk itu matrix penuh Jetson-ONNX bisa dijalankan kalau
+dibutuhkan (~1.6x lebih lama dari campaign GPU).
+
+### Artefak
+
+`results_oa3_realtime_gpu/oa3_handoff_20261014_0500.zip` (59.6 MB). Isinya `config_used.yaml`,
+`platform.json`, `OA3_report.md`, 3 figure, `oa3_results.csv`, raw per-run lengkap, ditambah
+`tegrastats_realtime_gpu.log` dan `runner_realtime_gpu.out` (dua log ini ditambahkan manual ke zip).
+
+### Rekomendasi handoff
+
+1. Cek `md5sum yolov8n-seg.onnx` di laptop = `6832bc4b...`.
+2. Di laptop: hitung tabel median yang sama untuk `results_oa3_realtime_cpu/oa3_results.csv`, lalu
+   bandingkan `track_ms` dan `detection_ms` CPU vs GPU. Tetap perhatikan catatan hardware-vs-backend
+   di atas.
+3. Bawa ke Bu Ika: (a) pemenang tahap 1 berbeda antar campaign (JSON: loose, GPU: tight, selisih
+   tipis), sehingga sequential berbasis cell hardcode tidak konsisten antar backend; (b) outlier GPU
+   lebih banyak (8 vs 2), dan satu sel kehilangan median-nya; (c) flag control `P2_high` dari campaign
+   CPU tidak muncul di GPU.
+4. `reloc_mode: points+objects` masih belum diverifikasi terhadap naskah.
+5. Branch `jetson` belum di-push.

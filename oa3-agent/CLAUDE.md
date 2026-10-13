@@ -16,9 +16,9 @@ Rules for any session in this folder
 - Updated 2026-10-13 (Bu Ika's instruction): detection MUST be real-time, not from a precomputed JSON.
   `det_json` in oa3_config.yaml now points at `yolov8n-seg.onnx` (live inference via `ObjectDetector`,
   src/ImageDetections.cc) for the CPU/local campaign. Same model/weights/confidence as before -- only
-  the detection source changed. A TensorRT detector for the Jetson/GPU side does not exist yet in this
-  codebase (no nvinfer/.engine code anywhere) and is explicitly out of scope until asked for separately
-  -- do not start that work unprompted.
+  the detection source changed. On the Jetson (branch `jetson`) the GPU side uses `TRTDetector`
+  (src/TRTDetector.cc, TensorRT 8.5): `det_json` points at `yolov8n-seg.engine` (FP32, 320, same
+  weights as the ONNX) and results go to `results_oa3_realtime_gpu`. See catatan_oa3.md section 16.
 - Ask before patching/rebuilding the fork, deleting results, or launching the full matrix.
 - Numbers only from the scripts' outputs. If something cannot be verified, say so.
 - Python ≥ 3.8; run modules from this folder: `python -m oa3.<module> --config oa3_config.yaml`.

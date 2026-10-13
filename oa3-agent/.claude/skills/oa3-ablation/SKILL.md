@@ -12,7 +12,7 @@ Talk to the user in **Indonesian** (the manuscript and the reports stay in Engli
 ## Ground rules (never break)
 1. **Do not change** the detector, its weights, the confidence threshold used by the manuscript (0.5), the ORB
    settings, the camera YAML files or the datasets. OA-3 varies only the parameters listed in `oa3_config.yaml`.
-2. **No TensorRT**, no other GPU/CPU-heavy job on the machine while runs are in progress, **never two runs in
+2. **No TensorRT job other than the run's own detector** (`.engine` on the Jetson), no other GPU/CPU-heavy job on the machine while runs are in progress, **never two runs in
    parallel** (OA-SLAM replays at sensor rate; concurrency changes the results).
 3. **Ask before** editing any file inside the OA-SLAM fork, rebuilding it, deleting results, or starting the
    full matrix. Show the diff (`tools/patch_params.py --diff`) before `--apply`.

@@ -529,3 +529,66 @@ dibutuhkan (~1.6x lebih lama dari campaign GPU).
    CPU tidak muncul di GPU.
 4. `reloc_mode: points+objects` masih belum diverifikasi terhadap naskah.
 5. Branch `jetson` belum di-push.
+
+## 17. Repeated run 5x, 12 sekuens, TensorRT (BUKAN ablation) — 2026-10-14
+
+**Permintaan Bu Ika**: setiap sekuens dalam daftar 12 sekuens di-rerun 5x di Jetson dengan TensorRT.
+Ini campaign terpisah dari ablation (bagian 16): **hanya parameter default manuskrip** (DET_SCORE
+0.5, IOU2D 0.2, IOU3D 0.3, TIME_DIFF 30, NB_MATCH 10, MIN_OBS 10, MAP_OBS 40, person tetap dipakai,
+`reloc_mode points+objects`), tanpa cell ablation.
+
+**Perubahan**: config baru `oa3_repeat5_gpu.yaml` (commit `d690d50`), diturunkan dari
+`oa3_config.yaml`. Yang beda hanya `datasets` (12 sekuens), `runs_per_cell: 5`, `cells: {}`,
+`families: {}`, `control_sequence: null`, dan `results_root: results_repeat5_gpu`. Engine, binary dan
+evaluasi sama dengan bagian 16 (ATE RMSE dengan SE(3) Umeyama tanpa skala, frame untracked dibuang).
+Kamera: fr1 → `TUM1.yaml`, fr2 → `TUM2.yaml`, fr3 dan Bonn → `TUM3.yaml`. Pemetaan nama:
+`rgbd_bonn_person_track` = folder `rgbd_bonn_person_tracking` (yang pertama, bukan `..._tracking2`).
+`fr3_sitting_xyz`, `fr1_desk2`, `fr1_room` dan `fr2_pioneer_slam` diberi `set: static` (label saja,
+tidak mempengaruhi eval). Semua 60 `meta.json` mencatat git_head `d690d50`.
+
+**Jalan**: 20:31 → 22:59 (~2 j 28 m). Hasil 60/60, **0 failed**, `ok=30, low_coverage=30`,
+`effective_mismatch {}` di semua run. Control check report §3 "not evaluated" karena memang tidak ada
+cell selain default (bukan error).
+
+| sekuens | ok/5 | coverage median | ATE RMSE median | mean ± SD | min–max | RPE median | jump (run) | track_ms median | ≈FPS | det ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fr3_sitting_xyz | 5 | 0.96 | 0.305 | 0.294 ± 0.022 | 0.258–0.311 | 0.008 | 0 | 101.5 | 9.8 | 24.9 |
+| fr3_walking_half | 5 | 0.98 | 0.464 | 4.535 ± 6.047 | 0.392–13.860 | 0.220 | 5 | 92.4 | 10.8 | 23.8 |
+| fr3_walking_xyz | 4 | 0.93 | 0.276 | 1.179 ± 2.033 | 0.254–4.816 | 0.133 | 4 | 87.0 | 11.5 | 24.3 |
+| fr2_desk_w_person | 5 | 0.97 | 0.875 | 0.999 ± 0.285 | 0.703–1.325 | 0.008 | 1 | 126.8 | 7.9 | 23.3 |
+| fr3_walking_static | 3 | 0.93 | 0.103 | 0.205 ± 0.286 | 0.025–0.713 | 0.012 | 1 | 75.2 | 13.3 | 24.4 |
+| fr3_walking_rpy | 1 | 0.84 | 0.166 | 0.164 ± 0.020 | 0.130–0.181 | 0.040 | 5 | 80.3 | 12.5 | 23.5 |
+| bonn_crowd | 5 | 0.97 | 0.102 | 0.104 ± 0.015 | 0.092–0.128 | 0.009 | 0 | 77.8 | 12.9 | 23.6 |
+| bonn_person_track | 0 | 0.48 | 0.393 | 0.386 ± 0.019 | 0.353–0.402 | 0.291 | 5 | 78.7 | 12.7 | 22.9 |
+| bonn_crowd2 | 2 | 0.83 | 0.141 | 0.220 ± 0.178 | 0.093–0.522 | 0.052 | 3 | 69.1 | 14.5 | 23.3 |
+| fr1_desk2 | 0 | 0.82 | 0.549 | 0.939 ± 0.779 | 0.470–2.306 | 0.142 | 5 | 81.7 | 12.2 | 22.9 |
+| fr1_room | 0 | 0.35 | 0.504 | 0.423 ± 0.186 | 0.144–0.622 | 0.080 | 5 | 78.7 | 12.7 | 22.3 |
+| fr2_pioneer_slam | 0 | 0.49 | 1.563 | 1.463 ± 0.267 | 1.030–1.732 | 0.309 | 5 | 83.4 | 12.0 | 21.3 |
+
+(ATE/RPE dalam meter; "jump (run)" = jumlah run dari 5 yang punya ≥1 lompatan RPE > 0.5 m; track_ms
+= end-to-end per frame termasuk deteksi; det ms = rata-rata `detection_ms.csv`.)
+
+**Catatan penting untuk interpretasi:**
+- **ATE pada sekuens low_coverage tidak sebanding dengan sekuens lain.** Evaluasi membuang frame
+  untracked, sehingga ATE `fr1_room` (coverage 0.26–0.53), `fr2_pioneer_slam` (0.34–0.80) dan
+  `bonn_person_track` (0.38–0.62) hanya mengukur bagian lintasan yang berhasil di-track. ATE yang
+  kecil di sana tidak berarti sistemnya bagus. Kalau dilaporkan, tulis bersama coverage-nya.
+- Outlier (ATE > 2 m): `fr3_walking_half` run03 (13.86) dan run04 (7.51), `fr3_walking_xyz` run05
+  (4.82), `fr1_desk2` run01 (2.31). Karena itu mean±SD di sekuens ini menyesatkan; **pakai median**.
+  Untuk sekuens tanpa outlier, spread 5 run cukup rapat (mis. `bonn_crowd` 0.092–0.128,
+  `fr3_sitting_xyz` 0.258–0.311).
+- `fr3_walking_half` dan `fr2_desk_w_person` juga ada di campaign ablation (cell `default`, 3 run,
+  bagian 16). Median ablation 1.587 / 0.971 vs 5x di sini 0.464 / 0.875. Selisihnya besar di
+  walking_half karena median 3 run ikut rusak oleh outlier, jadi 5 run memang lebih stabil.
+- Waktu deteksi stabil (21–25 ms) di semua sekuens. Variasi `track_ms` (69–127 ms) berasal dari bagian
+  SLAM; `fr2_desk_w_person` paling lambat.
+- `OA3_report.md` §4/§7 kosong/tidak relevan (tidak ada family ablation). Gunakan tabel di atas atau
+  `oa3_results.csv` dan `oa3_cell_summary.csv`.
+
+**tegrastats** (1 Hz, seluruh durasi): CPU rata-rata 20.8 % (maks 92 %), GPU rata-rata 16 % (puncak
+99 %), RAM sistem rata-rata 5.8 GB (maks 6.3 GB), suhu GPU maks 42 °C, CPU maks 45 °C. Tidak ada
+throttling. `jetson_clocks` masih OFF, MAXN.
+
+**Artefak**: `results_repeat5_gpu/oa3_handoff_20261014_2304.zip` (24 MB). Isinya `oa3_results.csv`,
+raw per-run lengkap, `config_used.yaml`, `platform.json`, report/figure, ditambah
+`tegrastats_repeat5_gpu.log` dan `runner_repeat5_gpu.out`.

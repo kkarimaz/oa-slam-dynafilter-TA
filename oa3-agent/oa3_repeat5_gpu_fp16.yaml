@@ -1,0 +1,162 @@
+# Repeated-run campaign, FP16/640 (2026-10-20): 12 sequences x default parameters only x 5 runs, real-time
+# TensorRT detection with yolov8n-seg-640-fp16.engine (built on this Xavier with trtexec --fp16 from
+# yolov8n-seg-640.onnx). Replaces the FP32/320 campaign of oa3_repeat5_gpu.yaml (catatan_oa3.md section 17).
+# Camera YAML follows the sequence: fr1 -> TUM1, fr2 -> TUM2, fr3 -> TUM3, Bonn -> bonn.yaml.
+# Incomplete runs are repeated per the protocol in oa3/runner.py (stall 5 min, 60 min limit, 5 attempts per slot,
+# stop if more than max(2, 10 %) slots need a repeat). tegrastats_log is started by the user with sudo.
+project:
+  oa_slam_root: /home/itmcs/khansa/oa-slam-yolov8n-seg
+  executable: ./bin/oa-slam
+  vocabulary: Vocabulary/ORBvoc.txt
+  reloc_mode: points+objects
+  ignore_file: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/config/ignore_none.txt
+  arg_template: '{exe} {vocab} {yaml} {frames_list} {det_json} {ignore_file} {reloc_mode} {out_name}'
+  output_subdir: '{out_name}'
+  output_files: []
+  trajectory_for_eval: camera_poses_{out_name}_tum.txt
+  map_objects_file: map_objects_{out_name}.txt
+datasets:
+  fr3_sitting_xyz:
+    dataset: TUM
+    set: static
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_sitting_xyz
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_sitting_xyz/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_sitting_xyz/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr3_walking_half:
+    dataset: TUM
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr3_walking_xyz:
+    dataset: TUM
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_xyz
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_xyz/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_xyz/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr2_desk_w_person:
+    dataset: TUM
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM2.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr3_walking_static:
+    dataset: TUM
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_static
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_static/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_static/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr3_walking_rpy:
+    dataset: TUM
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_rpy
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_rpy/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_rpy/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  bonn_crowd:
+    dataset: Bonn
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/bonn.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  bonn_person_track:
+    dataset: Bonn
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/bonn.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  bonn_crowd2:
+    dataset: Bonn
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd2
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd2/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd2/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/bonn.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr1_desk2:
+    dataset: TUM
+    set: static
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_desk2
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_desk2/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_desk2/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM1.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr1_room:
+    dataset: TUM
+    set: static
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_room
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_room/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg1_room/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM1.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr2_pioneer_slam:
+    dataset: TUM
+    set: static
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_pioneer_slam
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_pioneer_slam/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_pioneer_slam/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM2.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+ablation:
+  runs_per_cell: 5
+  include_default_cell: true
+  default_cell_name: default
+  default:
+    OA_DET_SCORE: 0.5
+    OA_IOU2D: 0.2
+    OA_IOU3D: 0.3
+    OA_TIME_DIFF: 30
+    OA_NB_MATCH: 10
+    OA_MIN_OBS: 10
+    OA_MAP_OBS: 40
+    OASLAM_HEADLESS: 1
+  cells: {}
+  families: {}
+  control_sequence: null
+  control_tolerance_rel: 0.25
+execution:
+  results_root: results_repeat5_gpu_fp16
+  cwd: oa_slam_root
+  interleave: true
+  sleep_between_runs_s: 5
+  min_frame_coverage: 0.9
+  stall_timeout_s: 300
+  run_timeout_s: 3600
+  max_attempts_per_slot: 5
+  max_retried_slots_min: 2
+  max_retried_slots_rel: 0.1
+  tegrastats_log: tegrastats.log
+evaluation:
+  evo: auto
+  ate_align: true
+  align_scale: false
+  drop_identity_poses: true
+  rpe_delta: 1
+  max_time_diff_s: 0.02
+  jump_threshold_m: 0.5
+  log_patterns:
+    effective: ^EFFECTIVE\s+(\w+)\s*=\s*(\S+)
+    landmark_new: ^LANDMARK_NEW\b
+    assoc_matched: ^ASSOC\s+\S+\s+matched\b
+    assoc_new: ^ASSOC\s+\S+\s+new\b
+    lost: ^LOST\b
+    reloc: ^RELOC\s+\S+\s+(\d)\s+(\S+)
+    frame_ms: ^FRAME\s+\S+\s+(\S+)
+    map_objects: ^Nb Map Objects\s*:\s*(\d+)
+    mean_track_s: ^mean tracking time:\s*(\S+)
+    median_track_s: ^median tracking time:\s*(\S+)

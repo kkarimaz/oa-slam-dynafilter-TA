@@ -1,0 +1,183 @@
+# =====================================================================================
+#  OA-3 ablation configuration  (copy to  oa3_config.yaml  and edit the paths)
+#  Relative paths are resolved from the location of THIS file, except executable /
+#  vocabulary / ignore files which are resolved from project.oa_slam_root.
+# =====================================================================================
+
+project:
+  oa_slam_root: /home/itmcs/khansa/oa-slam-yolov8n-seg   # this fork's repository root = working directory of the run
+  executable: ./bin/oa-slam
+  vocabulary: Vocabulary/ORBvoc.txt
+  reloc_mode: points+objects                    # 'points' | 'objects' | 'points+objects'  -> matches every run done so far on this fork;
+                                                 # VERIFY against the manuscript text before the smoke test, this is an inferred value, not confirmed from the paper.
+  ignore_file: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/config/ignore_none.txt   # must exist (preflight checks) AND be non-empty-string (an empty "" collapses in the shell
+                                                 # command and shifts every later positional arg by one slot) -- an actually-empty file
+                                                 # ignores zero categories, same net effect as the missing-file fallback this fork prints
+                                                 # a warning for.
+
+  # This fork (oa-slam-yolov8n-seg) takes exactly 7 positional arguments (argc must be 8, enforced in
+  # Examples/oa-slam.cc), with NO separate show_AR_viewer argument:
+  #   ./oa-slam vocab_file camera_yaml images_list detections_file categories_to_ignore_file reloc_mode output_name
+  # Headless/windowed mode is controlled by the OASLAM_HEADLESS env var (see ablation.default below), not a CLI arg.
+  arg_template: "{exe} {vocab} {yaml} {frames_list} {det_json} {ignore_file} {reloc_mode} {out_name}"
+
+  # Where the run writes its results. Upstream OA-SLAM creates the folder  <cwd>/<out_name>/  and writes:
+  #   camera_poses_<out_name>_tum.txt   (every frame, TUM format; untracked frames = identity pose)
+  #   keyframes_poses_<out_name>_tum.txt, map_objects_<out_name>.txt (dual quadrics), map_<out_name>.yaml, ...
+  output_subdir: "{out_name}"                   # moved into the run folder after the run ("" if the fork writes flat files)
+  output_files: []                              # extra flat files written into cwd, e.g. ["CameraTrajectory.txt"]
+  trajectory_for_eval: "camera_poses_{out_name}_tum.txt"      # alternative: "keyframes_poses_{out_name}_tum.txt"
+  map_objects_file: "map_objects_{out_name}.txt"              # used for landmark / duplicate counting
+
+datasets:
+  # frames_list: the rgb.txt passed to OA-SLAM (its non-comment line count = number of frames)
+  # yaml: superseded 2026-10-20 -- Bonn now uses Cameras/bonn.yaml (Bonn's own calibration, not TUM fr3).
+  # det_json: switched 2026-10-13 (Bu Ika's instruction: the campaign must run with real-time detection,
+  # not precomputed files) to the live .onnx path. Same weights/conf as before (yolov8n-seg.onnx,
+  # score threshold 0.5 hardcoded in ObjectDetector::detect, src/ImageDetections.cc) -- only the
+  # detection SOURCE changed (live inference vs precomputed JSON), not the model or its thresholds.
+  # Every dataset below points at the same model file; detection is no longer dataset-specific.
+  # FP16/640 campaigns (2026-10-20, Bu Ika): det_json = yolov8n-seg-640-fp16.engine, built on this Xavier with
+  # trtexec (TensorRT 8.5.2, --fp16, I/O bindings FP32) from yolov8n-seg-640.onnx (exported from yolov8n-seg.pt,
+  # imgsz 640, opset 9, simplify -- same export settings as the 320 model). Same weights, conf 0.5, post-processing.
+  # Camera YAML follows the sequence: fr1 -> TUM1, fr2 -> TUM2, fr3 -> TUM3, Bonn -> bonn.yaml (Bonn calibration).
+  # Jetson (branch jetson), 2026-10-13, FP32/320 campaign: det_json pointed at yolov8n-seg.engine -> TRTDetector
+  # (src/TRTDetector.cc). Engine = TensorRT 8.5.2, FP32, input 1x3x320x320, built from the same
+  # yolov8n-seg.onnx (outputs match the ONNX to ~3e-6 relative); post-processing and the 0.5
+  # threshold are copied unchanged from ObjectDetector, so only the inference backend differs.
+  fr3_walking_half:
+    dataset: TUM
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg3_walking_halfsphere/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM3.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  fr2_desk_w_person:
+    dataset: TUM
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/tum/rgbd_dataset_freiburg2_desk_with_person/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/TUM2.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  bonn_person_track:
+    dataset: Bonn
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_person_tracking/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/bonn.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+  bonn_crowd:                                   # negative control: reproducible to +/-2 % in the repeated-run campaign
+    dataset: Bonn
+    set: dynamic
+    seq_dir: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd
+    frames_list: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/rgb.txt
+    gt: /home/itmcs/Riset_SLAM/Dataset/bonn/rgbd_bonn_crowd/groundtruth.txt
+    yaml: /home/itmcs/khansa/oa-slam-yolov8n-seg/Cameras/bonn.yaml
+    det_json: /home/itmcs/khansa/oa-slam-yolov8n-seg/yolov8n-seg-640-fp16.engine
+
+ablation:
+  runs_per_cell: 3
+  include_default_cell: true                    # false if the default cell is taken from the OA-2 (conf 0.5) campaign
+  default_cell_name: default
+
+  # Defaults of upstream OA-SLAM (src/Tracking.cc). tools/patch_params.py exposes them as environment variables.
+  # VERIFY them against your fork (grep MIN_2D_IOU_THRESH, MIN_3D_IOU_THRESH, GetNbObservations() in src/Tracking.cc).
+  default:
+    OA_DET_SCORE: 0.5        # detection score gate inside tracking  (det->score > 0.5)  -> same value as the manuscript
+    OA_IOU2D: 0.2            # MIN_2D_IOU_THRESH: IoU(detection, last bbox of the track)
+    OA_IOU3D: 0.3            # MIN_3D_IOU_THRESH: IoU(detection, projected ellipsoid bbox)
+    OA_TIME_DIFF: 30         # TIME_DIFF_THRESH: frames before an unobserved track expires
+    OA_NB_MATCH: 10          # THRESHOLD_NB_MATCH: shared map points that force an association
+    OA_MIN_OBS: 10           # observations before the ellipsoid is initialised  (GetNbObservations() > 10)
+    OA_MAP_OBS: 40           # observations before the ellipsoid is inserted into the map (GetNbObservations() >= 40)
+    # Not an OA-SLAM association parameter: runner.py's effective_env() passes every key here as an
+    # environment variable to every run (overridable per cell, but no cell below touches this one), so this
+    # is the cleanest way to force headless mode for the whole campaign without a CLI arg this fork lacks.
+    OASLAM_HEADLESS: 1
+
+  cells:
+    # P1 - data association gate (2D and 3D IoU thresholds moved together)
+    P1_loose:  { OA_IOU2D: 0.10, OA_IOU3D: 0.15 }
+    P1_tight:  { OA_IOU2D: 0.40, OA_IOU3D: 0.50 }
+    # P2 - minimum observations before ellipsoid initialisation
+    P2_low:    { OA_MIN_OBS: 5 }
+    P2_high:   { OA_MIN_OBS: 20 }
+    # P3 - detection-side ablation: person (COCO id 0) never becomes a landmark.
+    # drop_categories (JSON-filtering) no longer works with real-time detection (no JSON to filter) -- use
+    # the fork-native ignore_file instead, which ObjectDetector::detect() also honours (ignored_cats_,
+    # src/ImageDetections.cc:206), so the live-inference path drops the same category at run time.
+    P3_noperson: { ignore_file: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/config/ignore_person.txt }
+
+    # --- Loose-gate combinations, FIXED cells (2026-10-17: no greedy selection any more; names kept from the
+    # sequential design of 2026-10-09 so that folders stay comparable; 'P1best' = the loose gate 0.10/0.15) ---
+    # Stage 1 winner: P1_loose (OA_IOU2D=0.10, OA_IOU3D=0.15). Stage 2 fixes that and sweeps P2.
+    # P1best_P2default would be {OA_IOU2D: 0.10, OA_IOU3D: 0.15, OA_MIN_OBS: 10} -- identical to the
+    # already-run P1_loose cell, so it is reused instead of re-running (same seed, same env).
+    P1best_P2low:  { OA_IOU2D: 0.10, OA_IOU3D: 0.15, OA_MIN_OBS: 5 }
+    P1best_P2high: { OA_IOU2D: 0.10, OA_IOU3D: 0.15, OA_MIN_OBS: 20 }
+
+    # Stage 2 winner: P1best_P2default (OA_MIN_OBS=10, unchanged from default) -- same params as
+    # P1_loose, so that cell is reused again. Stage 3 fixes P1+P2 and sweeps P3 (person landmarks).
+    # P1best_P2best_default (person used) == P1_loose again, reused; only the noperson cell is new.
+    P1best_P2best_noperson: { OA_IOU2D: 0.10, OA_IOU3D: 0.15, ignore_file: /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/config/ignore_person.txt }
+
+  families:                                     # ordering used by the report and the sensitivity figure
+    P1_association: { param: "OA_IOU2D / OA_IOU3D", cells: [P1_loose, default, P1_tight], labels: ["0.10/0.15", "0.20/0.30 (default)", "0.40/0.50"] }
+    P2_min_obs:     { param: "OA_MIN_OBS",          cells: [P2_low, default, P2_high],     labels: ["5", "10 (default)", "20"] }
+    P3_person:      { param: "person landmarks",    cells: [default, P3_noperson],          labels: ["used (default)", "ignored"] }
+
+  control_sequence: bonn_crowd
+  control_tolerance_rel: 0.25                   # flag the setup if the control sequence moves by more than 25 % in any cell
+
+execution:
+  results_root: results_oa3_realtime_gpu_fp16    # Jetson/TensorRT FP16 640 campaign. Must NOT reuse results_oa3_realtime_gpu (FP32 320), results_oa3_realtime_cpu
+                                                  # (CPU campaign) or results_oa3/ (JSON campaign): the runner's resume
+                                                  # logic would skip those runs as "already done".
+  cwd: oa_slam_root                             # oa_slam_root | run_dir   (working directory of the executable)
+  interleave: true                              # sequence-major, cells alternated within each run index (limits drift bias)
+  sleep_between_runs_s: 5
+  min_frame_coverage: 0.90                      # tracked (non-identity) poses / frames; below = flagged low_coverage
+  # Completeness / repeat protocol (Bu Ika, 2026-10-17; see oa3/runner.py docstring): an INCOMPLETE run
+  # (not every frame processed, or trajectory rows != frames) is moved to _incomplete/, logged in
+  # INCOMPLETE_ATTEMPTS.tsv and the same slot is repeated until complete. Complete runs are never repeated.
+  stall_timeout_s: 300                          # hang: run.log did not grow for 5 min -> kill + repeat
+  run_timeout_s: 3600                           # hang: one run longer than 60 min -> kill + repeat
+  max_attempts_per_slot: 5                      # STOP and report if one slot is still incomplete after 5 attempts
+  max_retried_slots_min: 2                      # STOP and report if more than max(2, 10 % of the plan) slots
+  max_retried_slots_rel: 0.10                   #   needed a repeat
+  # Campaign-long log started by the user with sudo (power rails need root), see catatan_oa3.md section 18:
+  #   sudo tegrastats --interval 1000 --logfile <results_root>/tegrastats.log
+  # oa3.evaluate summarises it per run (GPU/CPU %, RAM, temperatures, rail power and energy).
+  tegrastats_log: tegrastats.log                # relative to results_root
+
+evaluation:
+  evo: auto                                     # auto | evo | builtin
+  ate_align: true                               # evo_ape ... -a   (SE(3) Umeyama, as in the manuscript)
+  align_scale: false                            # true -> evo -as (Sim(3)); only if that is what the manuscript used
+  drop_identity_poses: true                     # remove untracked (identity) rows before evaluation
+  rpe_delta: 1                                  # frames
+  max_time_diff_s: 0.02
+  jump_threshold_m: 0.5                         # single-step RPE above this = relocalisation jump / map reset
+  log_patterns:                                 # regexes applied to run.log
+    effective:      "^EFFECTIVE\\s+(\\w+)\\s*=\\s*(\\S+)"
+    landmark_new:   "^LANDMARK_NEW\\b"
+    assoc_matched:  "^ASSOC\\s+\\S+\\s+matched\\b"
+    assoc_new:      "^ASSOC\\s+\\S+\\s+new\\b"
+    lost:           "^LOST\\b"
+    reloc:          "^RELOC\\s+\\S+\\s+(\\d)\\s+(\\S+)"     # group1 = success 0/1, group2 = duration ms
+    frame_ms:       "^FRAME\\s+\\S+\\s+(\\S+)"              # group1 = tracking ms (patched main loop)
+    map_objects:    "^Nb Map Objects\\s*:\\s*(\\d+)"        # upstream per-frame print; last value = objects in map
+    mean_track_s:   "^mean tracking time:\\s*(\\S+)"        # upstream end-of-run print (seconds)
+    median_track_s: "^median tracking time:\\s*(\\S+)"
+
+stats:                                          # oa3.stats (run after oa3.evaluate)
+  metric: ate_rmse
+  test: stratified_rank                         # PROVISIONAL, pending Bu Ika's decision (see catatan_oa3.md section 18)
+  alpha: 0.05                                   # effect claimed only if main AND sensitivity test give p_Holm < alpha
+  extra_comparisons:                            # isolate the N_obs / person change under the loose gate
+    - [P1best_P2low, P1_loose]
+    - [P1best_P2high, P1_loose]
+    - [P1best_P2best_noperson, P1_loose]

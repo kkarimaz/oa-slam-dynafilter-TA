@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse, csv, json, re, shutil, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 import numpy as np
+from . import tegra
 from .common import load_config, resolve, results_root, cells, fmt, is_identity_pose, log, read_json, write_json
 
 
@@ -278,6 +279,19 @@ def evaluate_run(cfg: dict, seq: str, cname: str, rd: Path, backend: str) -> "di
                ate_over_rpe=(ape["rmse"] / rpe["rmse"]) if (rpe["rmse"] and rpe["rmse"] == rpe["rmse"]) else np.nan,
                n_landmarks_map=n_lm_map, n_duplicates=n_dup, wall_s=meta.get("wall_s"))
     row.update(lg)
+    # retry protocol: attempt number of this slot (>1 = the slot needed a repeat before it completed)
+    row.update(attempt=meta.get("attempt", 1), retried=int(bool(meta.get("retried", False))), complete=meta.get("complete"),
+               frames=meta.get("frames"), frames_done=meta.get("frames_done"), exit_code=meta.get("exit_code"))
+    # per-frame tracking states written by oa-slam (frame_states_<out_name>.csv; 2 = OK, 3 = LOST, 1 = not initialised)
+    fs = rd / ("frame_states_%s.csv" % meta.get("out_name", ""))
+    if fs.exists():
+        stv = np.loadtxt(fs, delimiter=",", skiprows=1, usecols=2, ndmin=1).astype(int)
+        row.update(n_state_ok=int((stv == 2).sum()), n_state_lost=int((stv == 3).sum()), n_state_not_init=int((stv == 1).sum()))
+    # Jetson resource usage inside this run's window (campaign-long tegrastats log)
+    tl = cfg["execution"].get("tegrastats_log")
+    if tl:
+        tlp = Path(tl) if Path(tl).is_absolute() else results_root(cfg) / tl
+        row.update(tegra.run_usage(tlp, meta.get("started_epoch"), meta.get("finished_epoch")))
     row.update({"param_%s" % k: v for k, v in (meta.get("env_overrides") or {}).items()})
     row.update({"eff_%s" % k: v for k, v in (meta.get("effective_from_log") or {}).items()})
     row["effective_mismatch"] = json.dumps(meta.get("effective_mismatch") or {})

@@ -76,6 +76,11 @@ def main():
         print("Error: Invalid parameter for relocalization mode."); return 1
     if os.environ.get("OA3_MOCK_FAIL") and os.environ["OA3_MOCK_FAIL"] in out_name:
         print("mock: simulated crash"); return 3
+    if os.environ.get("OA3_MOCK_HANG_ONCE") and os.environ["OA3_MOCK_HANG_ONCE"] in out_name:
+        marker = Path(".mock_hung_once_" + out_name)        # hang the first attempt only (tests the stall watchdog)
+        if not marker.exists():
+            marker.write_text("1"); print("mock: simulated hang (once)", flush=True); time.sleep(10 ** 6)
+        marker.unlink()
     if os.environ.get("OA3_MOCK_FAIL_ONCE") and os.environ["OA3_MOCK_FAIL_ONCE"] in out_name:
         marker = Path(".mock_failed_once_" + out_name)      # fail the first attempt only (tests the retry path)
         if not marker.exists():

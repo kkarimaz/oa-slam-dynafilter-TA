@@ -111,9 +111,13 @@ execution:
   cwd: oa_slam_root
   interleave: true
   sleep_between_runs_s: 0
-  timeout_s: 300
   min_frame_coverage: 0.90
-  retry_failed_once: true
+  stall_timeout_s: 20
+  run_timeout_s: 120
+  max_attempts_per_slot: 5
+  max_retried_slots_min: 2
+  max_retried_slots_rel: 0.10
+  tegrastats_log: tegrastats.log
 evaluation:
   evo: auto
   ate_align: true

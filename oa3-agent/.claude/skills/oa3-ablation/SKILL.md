@@ -77,14 +77,24 @@ Tell the user the estimate and ask for approval, then run in the foreground of a
 nohup python -m oa3.runner --config oa3_config.yaml > runner.out 2>&1 &
 tail -f runner.out
 ```
-The runner is resumable: re-running the same command skips finished runs. Failed runs are retried once;
-runs with `low_coverage` are kept and flagged. Do not interpret partial results while it runs.
+On the Jetson the user must run two sudo commands first (the agent has no sudo; see catatan_oa3.md §18):
+`sudo jetson_clocks` and `sudo tegrastats --interval 1000 --logfile <results_root>/tegrastats.log` (left
+running for the whole campaign; `execution.tegrastats_log` points at it). Check `nvpmodel -q` = MAXN.
+The runner is resumable: re-running the same command skips complete runs. An INCOMPLETE run (not every
+frame processed / trajectory rows != frames; crash, hang, timeout, interrupted session) is moved to
+`_incomplete/`, logged in `INCOMPLETE_ATTEMPTS.tsv` and the same slot is repeated until complete. The runner
+STOPS (exit 3) when one slot fails 5 times or more than max(2, 10 %) slots needed a repeat: report that to
+the user, do not just resume. Complete runs are never repeated, whatever their ATE or coverage;
+`low_coverage` runs are kept and flagged. Do not interpret partial results while it runs.
 
 ## Step 5 — evaluation and report
 ```
 python -m oa3.evaluate --config oa3_config.yaml
+python -m oa3.stats    --config oa3_config.yaml     # Holm + retry sensitivity test -> OA3_stats.md
 python -m oa3.report   --config oa3_config.yaml --zip
 ```
+An ablation effect is claimed only where `OA3_stats.md` says "effect claimed" (main AND sensitivity
+test p_Holm < 0.05). Stop the `sudo tegrastats` process only after the evaluation has read its log.
 Read `OA3_report.md`. Check: section 1 (no MISMATCH), section 2 (all runs evaluated), section 3
 (control check). If the control check fails, look at the control runs' logs (`LOST`, `RELOC`, `jump`) and
 report the cause candidates; do not silence the flag.

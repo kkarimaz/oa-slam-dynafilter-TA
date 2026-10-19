@@ -19,6 +19,11 @@ Rules for any session in this folder
   the detection source changed. On the Jetson (branch `jetson`) the GPU side uses `TRTDetector`
   (src/TRTDetector.cc, TensorRT 8.5): `det_json` points at `yolov8n-seg.engine` (FP32, 320, same
   weights as the ONNX) and results go to `results_oa3_realtime_gpu`. See catatan_oa3.md section 16.
+- Updated 2026-10-20: the FP32/320 Jetson campaigns (sections 16-17) are superseded. Use
+  `oa3_config_fp16.yaml` (ablation) and `oa3_repeat5_gpu_fp16.yaml` (5x repeated run):
+  `yolov8n-seg-640-fp16.engine`, camera YAML per sequence (fr1 TUM1, fr2 TUM2, fr3 TUM3, Bonn bonn.yaml),
+  LOST frames written as identity, incomplete-run repeat protocol, per-run tegrastats, `oa3.stats`.
+  No greedy selection: all 9 cells are fixed. See catatan_oa3.md section 18.
 - Ask before patching/rebuilding the fork, deleting results, or launching the full matrix.
 - Numbers only from the scripts' outputs. If something cannot be verified, say so.
 - Python ≥ 3.8; run modules from this folder: `python -m oa3.<module> --config oa3_config.yaml`.

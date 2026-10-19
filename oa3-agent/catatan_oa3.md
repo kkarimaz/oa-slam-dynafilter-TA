@@ -592,3 +592,106 @@ throttling. `jetson_clocks` masih OFF, MAXN.
 **Artefak**: `results_repeat5_gpu/oa3_handoff_20261014_2304.zip` (24 MB). Isinya `oa3_results.csv`,
 raw per-run lengkap, `config_used.yaml`, `platform.json`, report/figure, ditambah
 `tegrastats_repeat5_gpu.log` dan `runner_repeat5_gpu.out`.
+
+## 18. Koreksi dari Bu Ika (2026-10-17) dan persiapan campaign FP16/640 — 2026-10-20
+
+**Status: kode dan config siap, BELUM ada campaign yang dijalankan ulang** (sesuai instruksi user).
+Campaign FP32/320 di bagian 16 (ablation) dan 17 (repeat 5x) **digantikan** oleh campaign baru ini
+dan tidak boleh dipakai untuk naskah.
+
+### Kesalahan pada campaign 16-17 yang dikoreksi
+
+| # | Masalah | Fakta yang dicek |
+|---|---|---|
+| 1 | Engine FP32, seharusnya FP16 | `yolov8n-seg.engine` = FP32 |
+| 2 | Input detektor 320, seharusnya 640 | ONNX/engine lama 1x3x320x320 |
+| 3 | Bonn memakai `TUM3.yaml` | Komentar config lama ("intrinsik Bonn = TUM fr3") tidak pernah diverifikasi dan ternyata salah: Bonn fx 542.82 vs TUM3 535.4, dan Bonn punya distorsi. fr1/fr2/fr3 sudah benar. |
+| 4 | GPU usage tidak ada di computation cost | Hanya ada 1 log tegrastats per campaign tanpa sudo: tidak ada rail daya dan tidak ada angka per run |
+| 5 | Frame LOST masih punya pose | `TrackMonocular` mengembalikan `mTcw` di semua state. Dihitung ulang (indeks `LOST <n>` di log ternyata **1-based**; hitungan awal 572 frame yang aku laporkan ke user memakai 0-based dan **salah**): **635 frame LOST** tetap punya pose (488 frame di 42/60 run repeat5, 147 frame di 73/108 run ablation). Efeknya coverage dan ATE terhitung dengan pose yang tidak valid. |
+| 6 | `jetson_clocks` mati | MAXN aktif, jetson_clocks off |
+| 7 | Retry tidak sesuai protokol | Runner lama: exit code + timeout 2400 s + retry 1x |
+
+### Perubahan (branch `jetson`, satu commit per concern, tanpa co-author)
+
+1. **Engine FP16/640.** `yolov8n-seg.pt` di-export ulang ke `yolov8n-seg-640.onnx` (imgsz 640, opset 9,
+   simplify, static batch 1 — sama dengan setting export model 320), lalu
+   `trtexec --onnx=yolov8n-seg-640.onnx --saveEngine=yolov8n-seg-640-fp16.engine --fp16 --workspace=2048`
+   di Xavier ini (TensorRT 8.5.2, JetPack 5.1.3). Log build: `engine_build/trtexec_640_fp16.log`
+   (PASSED). Binding: images 1x3x640x640, output1 1x32x160x160, output0 1x116x8400, semua I/O FP32,
+   sehingga `TRTDetector` tidak perlu diubah. md5: onnx `58273ffe505c45b86f28fcc7e5879ff5`, engine
+   `0577258384b33e47e01fab4a7929fb39`. File model tetap di-gitignore. Model 320 lama tidak dihapus.
+   - **Cek kesesuaian FP16 vs ONNX FP32** (onnxruntime CPU), 7 frame asli Bonn crowd + fr3 walking_xyz,
+     preprocessing sama dengan C++: error relatif maksimum 0.7–1.9 % (wajar untuk FP16). Jumlah kandidat
+     dengan skor > 0.5 **identik** di semua frame, kelasnya identik, selisih skor maksimum 0.013.
+     Kandidat dengan skor yang sangat dekat 0.5 bisa saja berbalik di frame lain.
+   - Throughput trtexec 113 qps (GPU compute median 7.5 ms). Angka ini diukur saat mesin tidak idle
+     (tes mock berjalan), jadi hanya indikatif.
+2. **`Cameras/bonn.yaml`**, dikonversi dari `~/Riset_SLAM/YDM-SLAM/Examples/RGB-D/bonn.yaml` (identik
+   dengan versi ORB_SLAM3/YOSO/Panoptic) ke format kunci fork ini (`Camera.fx`, ...). Isinya fx
+   542.822841, fy 542.576870, cx 315.593520, cy 237.756098, k1 0.039903, k2 −0.099343, p1 −0.000730,
+   p2 −0.000144. Parameter ORB ikut file itu (keputusan user: "ORB ngikut yaml sequence-nya"), jadi
+   **nFeatures 1000** untuk Bonn, sedangkan TUM1/2/3 di fork ini 2757/2900/3000. Diverifikasi:
+   oa-slam mencetak fx 542.823, k1 0.039903, "Number of Features: 1000".
+3. **`Examples/oa-slam.cc`** (rebuild): pose hanya disimpan bila `GetTrackingState() == OK`; state lain
+   (LOST, NOT_INITIALIZED, ...) ditulis identitas. File baru per run `frame_states_<out>.csv`
+   (frame, timestamp, state). Cek di 1 run `bonn_person_track` (scratchpad, bukan campaign):
+   580/580 frame, 96 frame LOST, **0 frame non-OK yang punya pose**, dan 96 indeks LOST di log cocok
+   semua dengan state 3 pada offset +1.
+4. **Runner: protokol run tidak lengkap** (`oa3/runner.py`).
+   - Lengkap = jumlah baris `FRAME` == frame di rgb.txt **dan** baris trajektori == frame. Exit code
+     dicatat tetapi bukan penentu. Aturan ini dicek ke 168 run lama: semuanya lengkap, jadi tidak
+     ada false-positive.
+   - Run tidak lengkap dipindah ke `_incomplete/<seq>/<cell>/runNN__attemptK__<waktu>`, dicatat di
+     `INCOMPLETE_ATTEMPTS.tsv`, lalu slot yang sama langsung diulang sampai lengkap. Folder run yang
+     tertinggal dari sesi yang terputus dideteksi saat resume ("interrupted (found at resume)").
+   - Hang: `run.log` tidak bertambah 300 s, atau run lebih dari 3600 s → process group di-kill → diulang.
+   - Pengaman (runner berhenti dengan exit 3): satu slot 5x tidak lengkap, atau lebih dari max(2, 10 %)
+     slot butuh diulang. Runner juga menolak start kalau masih ada proses `oa-slam` lain yang jalan.
+   - Run lengkap **tidak pernah** diulang, apa pun ATE/coverage-nya. `meta.json` mencatat
+     `attempt`/`retried`/`complete`/`frames_done`/`end_reason` + epoch start/finish.
+   - Dites dengan mock: crash 1x, hang 1x (watchdog), pengaman 5 percobaan, pengaman jumlah slot,
+     runner di-kill lalu resume. Semua sesuai harapan. `tests/run_mock_pipeline.sh` lulus.
+5. **GPU usage per run** (`oa3/tegra.py`, `oa3/evaluate.py`): log tegrastats sepanjang campaign
+   dipotong per jendela run. Kolom baru di `oa3_results.csv`: `gpu_util_mean/max`, `cpu_util_mean/max`,
+   `emc_util_mean`, `ram_used_mb_max`, `gpu/cpu_temp_max`, `power_<RAIL>_mw_mean`,
+   `energy_<RAIL>_j`, `tegra_samples`. Kolom lain: `attempt`, `retried`, `n_state_ok/lost/not_init`.
+   Tanpa sudo, kolom power kosong.
+6. **Statistik** (`oa3/stats.py`, **uji utamanya masih PROVISIONAL**): Holm untuk setiap famili.
+   - Uji sensitivitas memberi run dari slot yang pernah diulang peringkat terburuk.
+   - Efek diklaim hanya bila uji utama dan uji sensitivitas sama-sama p_Holm < 0.05.
+   - Default `stratified_rank`: van Elteren/permutasi yang distratifikasi per sekuens. Pilihan lain
+     `mannwhitney` per sekuens.
+   - Perbandingan: setiap cell vs default, ditambah 3 kombinasi gate longgar vs `P1_loose`.
+   - Dicek: p 1 strata = Mann-Whitney exact scipy; Holm cocok dengan hitungan tangan.
+7. **Config baru**: `oa3_config_fp16.yaml` (ablation, 9 cell tetap, 3 run/cell →
+   `results_oa3_realtime_gpu_fp16`, 108 run) dan `oa3_repeat5_gpu_fp16.yaml` (12 sekuens x default x 5 →
+   `results_repeat5_gpu_fp16`, 60 run). Preflight OK. Config FP32 lama tidak diubah (arsip).
+   Tidak ada greedy: nama cell `P1best_*` dipertahankan supaya folder sebanding, tetapi artinya
+   sekarang "gate longgar 0.10/0.15", sebagai cell tetap.
+
+### Cara menjalankan nanti (user, karena butuh sudo)
+
+Urutan (repeat 5x dulu, lalu ablation; satu campaign saja pada satu waktu):
+```
+! sudo jetson_clocks                       # sekali per boot, sebelum campaign pertama
+! nvpmodel -q                              # harus MAXN
+! sudo nohup tegrastats --interval 1000 --logfile /home/itmcs/khansa/oa-slam-yolov8n-seg/oa3-agent/results_repeat5_gpu_fp16/tegrastats.log > /dev/null 2>&1 &
+cd oa3-agent && nohup python3 -m oa3.runner --config oa3_repeat5_gpu_fp16.yaml > runner_repeat5_gpu_fp16.out 2>&1 &
+# setelah selesai: python3 -m oa3.evaluate ...; lalu stop tegrastats:  ! sudo pkill tegrastats
+```
+Untuk ablation, ganti path log ke `results_oa3_realtime_gpu_fp16/tegrastats.log` dan config ke
+`oa3_config_fp16.yaml`. `jetson_clocks` berlaku untuk seluruh mesin, termasuk user lain, dan reset setelah reboot.
+
+### Masih terbuka / perlu keputusan
+
+- **Uji statistik utama + jumlah run ablation.** Dengan 3 run/cell, Mann-Whitney per sekuens tidak
+  pernah bisa p < 0.05 (p minimum 0.10). Dengan 5 run p minimum 0.0079, masih di atas ambang Holm
+  0.05/32 = 0.0016. Uji yang distratifikasi per sekuens (satu p per cell) bisa mencapai p minimum
+  1.25e-5 dengan 3 run. Jumlah run ablation tetap 3 ("disamakan"), kecuali diputuskan lain.
+- Campaign CPU (laptop) masih ONNX 320 + Bonn TUM3. Akan disesuaikan sendiri oleh user.
+- nFeatures Bonn 1000 vs TUM ~3000 (mengikuti file bonn.yaml). Ini perlu disebut kalau hasil Bonn
+  dibandingkan dengan TUM.
+- `reloc_mode: points+objects` masih belum diverifikasi terhadap naskah.
+- Bug kecil di script contoh Bu Ika `~/Riset_SLAM/run_slam_repeat_benchmark_ORB_SLAM3.sh`:
+  `fr3_walking_rpy` diarahkan ke folder `walking_static`, dan entri fr3 memakai `::` sehingga nama
+  folder output jadi `:fr3_...`. Script itu tidak dipakai di sini, hanya dilaporkan.

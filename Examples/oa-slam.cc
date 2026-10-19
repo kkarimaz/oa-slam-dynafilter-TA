@@ -259,6 +259,8 @@ int main(int argc, char **argv)
   cv::Mat im;
   std::vector<Eigen::Matrix4d, Eigen::aligned_allocator<Eigen::Matrix4d>> poses;
   poses.reserve(nImages);
+  std::vector<int> frame_states; // Tracking::eTrackingState per frame (2 = OK, 3 = LOST)
+  frame_states.reserve(nImages);
   std::vector<std::string> filenames;
   filenames.reserve(nImages);
   std::vector<double> timestamps;
@@ -362,7 +364,12 @@ int main(int argc, char **argv)
     // Pass the image and detections to the SLAM system
     cv::Mat m = SLAM.TrackMonocular(im, tframe, detections, false);
 
-    if (m.rows && m.cols)
+    // Only a frame whose tracking state is OK gets its pose. TrackMonocular returns
+    // mCurrentFrame.mTcw in every state, so a LOST frame could otherwise carry a
+    // rejected relocalisation candidate; such frames are written as identity (untracked).
+    const int tracking_state = SLAM.GetTrackingState();
+    frame_states.push_back(tracking_state);
+    if (m.rows && m.cols && tracking_state == ORB_SLAM2::Tracking::OK)
       poses.push_back(ORB_SLAM2::cvToEigenMatrix<double, float, 4, 4>(m));
     else
       poses.push_back(Eigen::Matrix4d::Identity());
@@ -465,6 +472,13 @@ int main(int argc, char **argv)
   }
   file.close();
   file_tum.close();
+
+  // Per-frame tracking state, one row per frame (same order as camera_poses_*_tum.txt)
+  std::ofstream file_states(output_folder + "frame_states_" + output_name + ".csv");
+  file_states << "frame,timestamp,state\n";
+  for (unsigned int i = 0; i < frame_states.size(); ++i)
+    file_states << i << ',' << std::fixed << timestamps[i] << ',' << frame_states[i] << '\n';
+  file_states.close();
 
   // JSON files
   std::ofstream json_file(output_folder + "camera_poses_" + output_name +

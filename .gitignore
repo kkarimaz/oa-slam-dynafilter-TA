@@ -27,3 +27,7 @@ __pycache__/
 # tools/patch_params.py (oa3-agent) backups and detected-defaults cache
 *.oa3.orig
 /oa3_defaults.json
+
+# Local Claude Code config and project skills (Archify)
+/.claude/
+/skills-lock.json

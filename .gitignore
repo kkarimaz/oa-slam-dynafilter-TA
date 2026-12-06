@@ -32,3 +32,6 @@ __pycache__/
 /.claude/
 /skills-lock.json
 /.archify/
+
+# OA-3 experiment harness (kept local, not versioned here)
+/oa3-agent/

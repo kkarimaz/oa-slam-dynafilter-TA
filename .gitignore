@@ -28,6 +28,7 @@ __pycache__/
 *.oa3.orig
 /oa3_defaults.json
 
-# Local Claude Code config and project skills (Archify)
+# Local Claude Code config, project skills and generated pages (Archify)
 /.claude/
 /skills-lock.json
+/.archify/

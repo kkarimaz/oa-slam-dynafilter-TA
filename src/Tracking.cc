@@ -317,10 +317,11 @@ cv::Mat Tracking::GrabImageMonocular(const cv::Mat &im, const double &timestamp,
     // the dynamic objects can be applied during ORB extraction.
     SplitDetections(detections, mImGray.size());
 
-    if(mState==NOT_INITIALIZED || mState==NO_IMAGES_YET)
-        mCurrentFrame = Frame(mImGray,timestamp,mpIniORBextractor,mpORBVocabulary,mK,mDistCoef,mbf,mThDepth);
-    else
-        mCurrentFrame = Frame(mImGray,timestamp,mpORBextractorLeft,mpORBVocabulary,mK,mDistCoef,mbf,mThDepth);
+    // The exclusion mask is empty when the filtering is disabled or nothing is dynamic.
+    ORBextractor* extractor = (mState==NOT_INITIALIZED || mState==NO_IMAGES_YET) ? mpIniORBextractor : mpORBextractorLeft;
+    mCurrentFrame = Frame(mImGray,timestamp,extractor,mpORBVocabulary,mK,mDistCoef,mbf,mThDepth,current_exclusion_mask_);
+    current_fast_candidates_ = extractor->GetLastNumCandidates();
+    current_fast_masked_ = extractor->GetLastNumMasked();
 
     if (force_relocalize)
     {
@@ -700,6 +701,8 @@ void Tracking::WriteDynamicLog(double timestamp)
     s.n_dynamic = current_frame_dynamic_detections_.size();
     s.n_keypoints = mCurrentFrame.mvKeys.size();
     s.filter_ms = current_filter_ms_;
+    s.n_fast_candidates = current_fast_candidates_;
+    s.n_fast_masked = current_fast_masked_;
     if (!current_exclusion_mask_.empty()) {
         s.excluded_area_px = cv::countNonZero(current_exclusion_mask_);
         for (const auto& kp : mCurrentFrame.mvKeys) {

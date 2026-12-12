@@ -319,6 +319,8 @@ protected:
     std::vector<Detection::Ptr> current_frame_dynamic_detections_;
     cv::Mat current_exclusion_mask_;
     double current_filter_ms_ = 0.0;
+    long current_fast_candidates_ = 0;
+    long current_fast_masked_ = 0;
 };
 
 } //namespace ORB_SLAM

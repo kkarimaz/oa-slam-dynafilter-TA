@@ -59,6 +59,7 @@
 #include <opencv2/features2d/features2d.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <vector>
+#include <iostream>
 
 #include "ORBextractor.h"
 
@@ -768,6 +769,24 @@ vector<cv::KeyPoint> ORBextractor::DistributeOctTree(const vector<cv::KeyPoint>&
     return vResultKeys;
 }
 
+void ORBextractor::FilterByExclusionMask(vector<cv::KeyPoint>& vKeys, int level, float offsetX, float offsetY)
+{
+    const float scale = mvScaleFactor[level];
+    const int maxX = mExclusionMask.cols - 1;
+    const int maxY = mExclusionMask.rows - 1;
+    size_t nKept = 0;
+    for(size_t i=0; i<vKeys.size(); i++)
+    {
+        // position in the level image, then in the original image
+        const int x = std::min(std::max(cvRound((vKeys[i].pt.x + offsetX) * scale), 0), maxX);
+        const int y = std::min(std::max(cvRound((vKeys[i].pt.y + offsetY) * scale), 0), maxY);
+        if(mExclusionMask.at<uchar>(y, x) == 0)
+            vKeys[nKept++] = vKeys[i];
+    }
+    mnLastMasked += vKeys.size() - nKept;
+    vKeys.resize(nKept);
+}
+
 void ORBextractor::ComputeKeyPointsOctTree(vector<vector<KeyPoint> >& allKeypoints)
 {
     allKeypoints.resize(nlevels);
@@ -814,11 +833,19 @@ void ORBextractor::ComputeKeyPointsOctTree(vector<vector<KeyPoint> >& allKeypoin
                 vector<cv::KeyPoint> vKeysCell;
                 FAST(mvImagePyramid[level].rowRange(iniY,maxY).colRange(iniX,maxX),
                      vKeysCell,iniThFAST,true);
+                mnLastCandidates += vKeysCell.size();
+                // Masking before the emptiness check lets a partly excluded cell
+                // retry with the lower threshold on its remaining area.
+                if(!mExclusionMask.empty())
+                    FilterByExclusionMask(vKeysCell, level, iniX, iniY);
 
                 if(vKeysCell.empty())
                 {
                     FAST(mvImagePyramid[level].rowRange(iniY,maxY).colRange(iniX,maxX),
                          vKeysCell,minThFAST,true);
+                    mnLastCandidates += vKeysCell.size();
+                    if(!mExclusionMask.empty())
+                        FilterByExclusionMask(vKeysCell, level, iniX, iniY);
                 }
 
                 if(!vKeysCell.empty())
@@ -1054,6 +1081,18 @@ void ORBextractor::operator()( InputArray _image, InputArray _mask, vector<KeyPo
 
     Mat image = _image.getMat();
     assert(image.type() == CV_8UC1 );
+
+    mnLastCandidates = 0;
+    mnLastMasked = 0;
+    mExclusionMask.release();
+    if(!_mask.empty())
+    {
+        Mat mask = _mask.getMat();
+        if(mask.type() == CV_8UC1 && mask.size() == image.size())
+            mExclusionMask = mask;
+        else
+            cerr << "ORBextractor: exclusion mask ignored (expected CV_8UC1 of the image size)" << endl;
+    }
 
     // Pre-compute the scale pyramid
     ComputePyramid(image);

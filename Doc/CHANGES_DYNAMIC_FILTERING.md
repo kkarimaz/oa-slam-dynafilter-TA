@@ -57,3 +57,32 @@ Log di folder output (`out_name/`):
 
 Smoke test (`Enable: 1`, bbox): 137 dari 172 frame punya orang. Rata-rata region 95.655 px (31% gambar),
 dan 1109 dari 3160 keypoint per frame (35%) jatuh di region dinamis. `Enable: 0`: `n_dynamic` selalu 0.
+
+## Fase 2: pengecualian fitur (opsi A)
+
+| File | Status | Isi |
+|---|---|---|
+| `include/ORBextractor.h`, `src/ORBextractor.cc` | M | parameter `mask` di `operator()` sekarang dipakai: corner FAST yang jatuh di piksel mask (non-zero) dibuang per sel grid **sebelum** `DistributeOctTree`. Lookup ke mask level 0 lewat koordinat × `mvScaleFactor[level]`. Mask kosong = perilaku asli. Tambahan penghitung `GetLastNumCandidates/GetLastNumMasked`. |
+| `include/Frame.h`, `src/Frame.cc` | M | constructor monokular dapat parameter opsional `exclusionMask` (default kosong) yang diteruskan ke ekstraktor |
+| `include/Tracking.h`, `src/Tracking.cc` | M | mask dari `SplitDetections` diberikan ke `Frame`; jumlah corner FAST dicatat di log |
+
+Detail: mask diterapkan sebelum cek "sel kosong", jadi sel yang sebagian tertutup objek dinamis tetap
+mencoba threshold FAST yang lebih rendah (`minThFAST`) di sisa areanya. Karena semua jalur (inisialisasi,
+tracking, keyframe baru, triangulasi local mapping, relokalisasi, loop closing, BA) mengambil keypoint dari
+`Frame`/`KeyFrame`, tidak ada jalur lain yang perlu diubah.
+
+Dilatasi berlaku dalam piksel gambar asli, sama untuk semua level piramida. Di level tinggi, patch deskriptor
+lebih besar (31 px × 1.2^level), jadi keypoint level atas yang dekat tepi region masih bisa "melihat" sebagian objek.
+
+**Validasi switch mati = baseline.** Ditemukan bahwa ekstraktor ORB baseline sendiri **tidak deterministik**:
+binary yang sama di gambar yang sama bisa menghasilkan keypoint berbeda (OpenCV multithread + alamat memori).
+Dengan `OPENCV_FOR_THREADS_NUM=1` dan ASLR dimatikan (`setarch -R`), baseline jadi deterministik, dan
+ekstraktor baru dengan mask kosong menghasilkan keypoint + deskriptor **identik bit per bit** dengan baseline
+(172 gambar, budget 3000 dan 6000 fitur). Ini juga alasan run SLAM harus diulang (5×) untuk perbandingan.
+
+Smoke test (172 gambar subset `walking_xyz`, 137 frame berisi orang):
+
+| Mode | Keypoint/frame (frame berorang) | Keypoint di region dinamis (maks) | Region (px) | Corner FAST dibuang | `filter_ms` |
+|---|---|---|---|---|---|
+| bbox | 3163 | 0 | 120.092 | 7080 dari 11.243 | 0,30 |
+| mask | 2974 | 0 | 79.008 | 4725 dari 9650 | 0,27 |

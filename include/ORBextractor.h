@@ -55,10 +55,17 @@ public:
 
     // Compute the ORB features and descriptors on an image.
     // ORB are dispersed on the image using an octree.
-    // Mask is ignored in the current implementation.
+    // Optional exclusion mask (CV_8UC1, image size): FAST corners on a non-zero
+    // pixel are dropped before the octree distribution, so the feature budget is
+    // spent on the rest of the image. An empty mask gives the original behaviour.
     void operator()( cv::InputArray image, cv::InputArray mask,
       std::vector<cv::KeyPoint>& keypoints,
       cv::OutputArray descriptors);
+
+    // FAST corners found by the last call (all pyramid levels and attempts),
+    // and how many of them were dropped by the exclusion mask.
+    long GetLastNumCandidates() const { return mnLastCandidates; }
+    long GetLastNumMasked() const { return mnLastMasked; }
 
     int inline GetLevels(){
         return nlevels;}
@@ -108,6 +115,15 @@ protected:
     std::vector<float> mvInvScaleFactor;    
     std::vector<float> mvLevelSigma2;
     std::vector<float> mvInvLevelSigma2;
+
+    // Exclusion mask of the current call (level-0 coordinates), empty if none
+    cv::Mat mExclusionMask;
+    long mnLastCandidates = 0;
+    long mnLastMasked = 0;
+
+    // Drop the corners of vKeys (in level `level`, relative to (offsetX, offsetY))
+    // that fall on the exclusion mask.
+    void FilterByExclusionMask(std::vector<cv::KeyPoint>& vKeys, int level, float offsetX, float offsetY);
 };
 
 } //namespace ORB_SLAM

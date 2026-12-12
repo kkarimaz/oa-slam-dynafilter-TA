@@ -146,3 +146,31 @@ Smoke test (subset `walking_xyz`):
   arah pandang kasar, dan hanya layak untuk visualisasi.
 - Run dengan viewer menyala selesai 172 frame tanpa crash. **Tampilan belum dicek secara visual.**
 - Variasi state antar run tetap besar (OK 108–152 frame dari 172, baseline 111–154), tidak ada indikasi regresi.
+
+## Fase 5: tool kuantisasi TensorRT
+
+| File | Status | Isi |
+|---|---|---|
+| `include/ImageDetections.h`, `src/ImageDetections.cc`, `src/TRTDetector.cc` | M | `DetectionTiming` + `GetLastTiming()`: durasi preprocess / inference / postprocess (termasuk decode mask) dari `detect()` terakhir. Untuk TensorRT, inference termasuk copy host↔device. Output detection tidak berubah. |
+| `Examples/oa-slam.cc` | M | satu baris `EFFECTIVE DETECTOR=<file> BACKEND=<...> PRECISION=<...>` (cocok dengan pola `EFFECTIVE` yang sudah diparse harness oa3). Precision engine diambil dari token `fp32/fp16/int8` di nama file. |
+| `tools/bench_detector.cc`, `CMakeLists.txt` | A/M | executable `bin/bench_detector`: warmup 50 + ukur 500 iterasi, mean/p50/p95 per tahap, FPS, ukuran model, memori device (`cudaMemGetInfo`) dan peak RSS → 1 baris CSV. Mode `--dump` menulis detection (bbox, kelas, poligon mask) sebagai JSON lines untuk mAP. |
+| `tools/trt/calibrate_int8.py` | A | kalibrasi INT8 dengan TensorRT Python API (`IInt8EntropyCalibrator2`), preprocessing identik dengan `TRTDetector`; menolak gambar kalibrasi yang ada di `seq_dir` config oa3 (`--forbid-config`); mencatat daftar gambar yang dipakai; opsional langsung menyimpan engine INT8 |
+| `tools/trt/build_engines.sh` | A | `trtexec` FP32 / FP16 / INT8 (`--int8 --fp16 --calib=<cache>`) dari satu ONNX, log + `BUILD_COMMANDS.md` di `oa3-agent/engine_build/` |
+| `tools/trt/eval_map.py` | A | daftar gambar dari anotasi COCO, lalu box mAP50, box mAP50-95, mask mAP50-95 (pycocotools) dari hasil `--dump` |
+| `tools/trt/quant_summary.py` | A | gabungan CSV benchmark + JSON mAP + ATE per precision → `quant_summary.csv`, `latency_vs_map.png`, `ate_per_precision.png` |
+| `tools/trt/README.md` | A | urutan langkah di Jetson |
+
+Pemilihan precision saat runtime tetap lewat path engine (argumen ke-4 `oa-slam`, `det_json` di config oa3),
+sesuai plan. Tidak ada key YAML `Detector.*`.
+
+Diuji di laptop:
+- `bench_detector` dengan ONNX 320 (CPU, OpenCV DNN), 100 gambar, warmup 10, 60 iterasi: preprocess 1,5 ms,
+  inference 23,1 ms, postprocess 1,5 ms, end-to-end 26,2 ms (38 FPS). Ini cuma cek fungsi, bukan angka untuk skripsi.
+- `--dump` + `eval_map.py` dengan ground truth sintetis dibuat dari dump itu sendiri → box dan mask mAP = 1,0
+  (mapping kelas COCO-80→91, bbox, dan poligon mask benar). pycocotools dipasang di virtualenv scratchpad, bukan di sistem.
+- Preprocessing `calibrate_int8.py` identik dengan `cv2.dnn.blobFromImage` (selisih maks 0,0 pada 320 dan 640).
+- `quant_summary.py` dengan input dummy.
+
+**Belum diuji** (tidak ada CUDA/TensorRT di laptop): kode TensorRT di `TRTDetector.cc` (timing) dan
+`bench_detector` mode `.engine`, `calibrate_int8.py` bagian TensorRT/pycuda, `build_engines.sh`.
+Semua harus dicek pertama kali di Jetson.

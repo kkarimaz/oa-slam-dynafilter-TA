@@ -1,0 +1,59 @@
+# Log perubahan: dynamic object filtering + kuantisasi TensorRT
+
+Plan yang di-approve: `Doc/PLAN_DYNAMIC_FILTERING.md`. Base: branch `jetson`, commit `eb6c81e`.
+Log ini di-update tiap fase. Laporan lengkap (format `change-report`) ditulis di akhir.
+
+## Fase 0: persiapan
+
+| File | Status | Isi |
+|---|---|---|
+| `Doc/PLAN_DYNAMIC_FILTERING.md` | A | plan Phase A yang di-approve, plus keputusan untuk pertanyaan terbuka |
+| `Doc/CHANGES_DYNAMIC_FILTERING.md` | A | log ini |
+| `.gitignore` | M | folder `archify/` (diagram lokal) di-ignore |
+
+Build baseline di laptop: library DBoW2/g2o dan `ORBvoc.txt` diambil dari repo `oa-slam-yolov8n-seg` (source `Thirdparty/` identik, semuanya gitignored), lalu `cmake` + `make` di `build/`. Hasilnya `bin/oa-slam` jalan.
+
+Smoke test: drive KINGSTON tidak ter-mount, jadi dipakai salinan lokal `walking_xyz`
+(`~/Documents/coding/final_project_computer_vision/Dataset/rgbd_dataset_freiburg3_walking_xyz-rgb`,
+172 gambar, tiap frame ke-5, tanpa ground truth). `rgb.txt` dibuat di scratchpad. Model: ONNX 320×320.
+Baseline jalan sampai selesai. Variasi antar run besar: dari 3 run binary yang sama, jumlah frame
+belum inisialisasi 6, 52, dan 10. Jadi state/trajektori antar run tidak bisa dibandingkan persis.
+
+## Fase 1: config, klasifikasi statis/dinamis, log
+
+| File | Status | Isi |
+|---|---|---|
+| `include/DynamicObjects.h`, `src/DynamicObjects.cc` | A | `DynamicFilteringSettings` (baca key `DynamicFiltering.*`), `BuildExclusionMask`, `DynamicFrameLog` |
+| `include/Tracking.h`, `src/Tracking.cc` | M | baca settings di constructor; `SplitDetections` dipanggil **sebelum** `Frame` dibuat (dulu penyaringan score dilakukan setelahnya, tidak ada yang memakai detection di antaranya); `WriteDynamicLog` di akhir `GrabImageMonocular` |
+| `Examples/oa-slam.cc` | M | warning saat start kalau kelas di file ignore juga ada di `DynamicFiltering.Classes` |
+| `CMakeLists.txt` | M | `src/DynamicObjects.cc` |
+| `Cameras/TUM1.yaml`, `TUM2.yaml`, `TUM3.yaml`, `bonn.yaml` | M | blok `DynamicFiltering.*` dengan `Enable: 0` |
+
+Perilaku di fase ini: belum ada yang berubah. Detection dinamis cuma diklasifikasi, mask dibangun,
+dan dicatat. Keypoint dan asosiasi objek masih sama seperti baseline.
+
+Key YAML (kalau key tidak ada, nilai default dipakai):
+
+| Key | Default | Efek |
+|---|---|---|
+| `DynamicFiltering.Enable` | 0 | 0 = OA-SLAM asli, 1 = filtering aktif |
+| `DynamicFiltering.Classes` | `[0]` | ID kelas COCO yang dianggap dinamis |
+| `DynamicFiltering.Region` | 0 | 0 = bbox, 1 = mask segmentasi (fallback ke bbox kalau mask kosong) |
+| `DynamicFiltering.Dilation` | 10 | pelebaran region, px |
+| `DynamicFiltering.DrawEllipsoids` | 1 | gambar ellipsoid dinamis di map viewer |
+
+Log di folder output (`out_name/`):
+- `dynamic_frame_stats.csv`, selalu ditulis (juga saat `Enable: 0`), satu baris per gambar:
+  `frame,timestamp,state,n_detections,n_dynamic,excluded_area_px,n_fast_candidates,n_fast_masked,n_keypoints,n_keypoints_in_dynamic,filter_ms`
+  - `frame` = indeks gambar di `rgb.txt` (mulai 0), sama dengan `frame_states_<out_name>.csv`.
+  - `state` = state tracking setelah frame diproses (1 = belum inisialisasi, 2 = OK, 3 = LOST).
+  - `excluded_area_px` = luas region yang dikecualikan setelah dilatasi (gabungan semua objek).
+  - `n_keypoints_in_dynamic` = keypoint final yang jatuh di region itu (harus 0 setelah fase 2).
+  - `n_fast_candidates`, `n_fast_masked` diisi di fase 2.
+- `dynamic_detections.csv`, satu baris per detection dinamis:
+  `frame,timestamp,track_id,category_id,score,x1,y1,x2,y2,region,mask_area_px,center_x,center_y,center_z,axis_a,axis_b,axis_c,depth_source`
+  - `mask_area_px` = luas region objek itu **sebelum** dilatasi (piksel mask, atau luas bbox).
+  - `track_id` dan kolom ellipsoid diisi di fase 4 (sebelumnya `-1`/`nan`).
+
+Smoke test (`Enable: 1`, bbox): 137 dari 172 frame punya orang. Rata-rata region 95.655 px (31% gambar),
+dan 1109 dari 3160 keypoint per frame (35%) jatuh di region dinamis. `Enable: 0`: `n_dynamic` selalu 0.

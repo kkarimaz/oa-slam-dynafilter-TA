@@ -31,6 +31,7 @@
 #include "Utils.h"
 // #include "Utils.h"
 #include <ImageDetections.h>
+#include <DynamicObjects.h>
 #include <TRTDetector.h>
 #include <System.h>
 #include <experimental/filesystem>
@@ -132,6 +133,21 @@ int main(int argc, char **argv)
     {
       std::cout << "Ignore category: " << cat << "\n";
       classes_to_ignore.push_back(cat);
+    }
+  }
+
+  // An ignored class never reaches the dynamic filter: its features would stay in use.
+  {
+    cv::FileStorage fs_settings(parameters_file, cv::FileStorage::READ);
+    auto dyn_settings = ORB_SLAM2::DynamicFilteringSettings::Load(fs_settings);
+    if (dyn_settings.enable)
+    {
+      for (int cat : classes_to_ignore)
+      {
+        if (dyn_settings.classes.count(cat))
+          std::cout << "Warning !! Category " << cat << " is both ignored and in DynamicFiltering.Classes: "
+                    << "its detections are dropped by the detector, so its features are NOT filtered.\n";
+      }
     }
   }
 

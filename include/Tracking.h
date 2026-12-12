@@ -59,7 +59,9 @@
 #include "System.h"
 #include "Utils.h"
 #include "ObjectTrack.h"
+#include "DynamicObjects.h"
 
+#include <memory>
 #include <mutex>
 
 #include <Eigen/Dense>
@@ -181,7 +183,25 @@ public:
         return current_mean_depth_;
     }
 
+    const DynamicFilteringSettings& GetDynamicFilteringSettings() const {
+        return dyn_settings_;
+    }
+
+    std::vector<Detection::Ptr> GetCurrentFrameDynamicDetections() {
+        return current_frame_dynamic_detections_;
+    }
+
+    // Region whose features are excluded in the current frame (empty if none).
+    cv::Mat GetCurrentExclusionMask() {
+        return current_exclusion_mask_;
+    }
+
 protected:
+
+    // Dynamic filtering: split the detections of the current frame into static and
+    // dynamic ones and build the exclusion mask. Called before the Frame is created.
+    void SplitDetections(const std::vector<Detection::Ptr>& detections, const cv::Size& image_size);
+    void WriteDynamicLog(double timestamp);
 
     // Main tracking function. It is independent of the input sensor.
     void Track();
@@ -292,6 +312,13 @@ protected:
     std::vector<Detection::Ptr> current_frame_detections_;
     std::vector<Detection::Ptr> current_frame_good_detections_;
     double current_mean_depth_ = 0.0;
+
+    // Dynamic filtering
+    DynamicFilteringSettings dyn_settings_;
+    std::unique_ptr<DynamicFrameLog> dyn_log_;
+    std::vector<Detection::Ptr> current_frame_dynamic_detections_;
+    cv::Mat current_exclusion_mask_;
+    double current_filter_ms_ = 0.0;
 };
 
 } //namespace ORB_SLAM

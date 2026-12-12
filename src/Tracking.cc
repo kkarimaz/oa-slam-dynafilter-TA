@@ -187,6 +187,10 @@ Tracking::Tracking(System *pSys, ORBVocabulary* pVoc, FrameDrawer *pFrameDrawer,
             mDepthMapFactor = 1.0f/mDepthMapFactor;
     }
 
+    // Dynamic object filtering (DynamicFiltering.* keys, disabled when missing)
+    dyn_settings_ = DynamicFilteringSettings::Load(fSettings);
+    dyn_settings_.Print();
+    dyn_log_.reset(new DynamicFrameLog(output_folder));
 }
 
 void Tracking::SetLocalMapper(LocalMapping *pLocalMapper)
@@ -309,19 +313,14 @@ cv::Mat Tracking::GrabImageMonocular(const cv::Mat &im, const double &timestamp,
             cvtColor(mImGray,mImGray,CV_BGRA2GRAY);
     }
 
+    // Detections are split before the Frame is built, so that the exclusion mask of
+    // the dynamic objects can be applied during ORB extraction.
+    SplitDetections(detections, mImGray.size());
+
     if(mState==NOT_INITIALIZED || mState==NO_IMAGES_YET)
         mCurrentFrame = Frame(mImGray,timestamp,mpIniORBextractor,mpORBVocabulary,mK,mDistCoef,mbf,mThDepth);
     else
         mCurrentFrame = Frame(mImGray,timestamp,mpORBextractorLeft,mpORBVocabulary,mK,mDistCoef,mbf,mThDepth);
-
-    current_frame_detections_ = detections;
-    current_frame_good_detections_.clear();
-    for (auto det : current_frame_detections_) {
-        if (det->score > oa3::P().det_score) {
-            // if (det->category_id != 73 && det->score > 0.5 ||  det->score > 0.7) { // for table scene to ignore book on the nappe
-            current_frame_good_detections_.push_back(det);
-        }
-    }
 
     if (force_relocalize)
     {
@@ -657,7 +656,67 @@ cv::Mat Tracking::GrabImageMonocular(const cv::Mat &im, const double &timestamp,
             mpARViewer->SetCurrentCameraPose(cvToEigenMatrix<double, float, 3, 4>(mCurrentFrame.mTcw));
     }
 
+    WriteDynamicLog(timestamp);
+
     return mCurrentFrame.mTcw.clone();
+}
+
+void Tracking::SplitDetections(const std::vector<Detection::Ptr>& detections, const cv::Size& image_size)
+{
+    auto t_start = high_resolution_clock::now();
+
+    current_frame_detections_ = detections;
+    current_frame_good_detections_.clear();
+    current_frame_dynamic_detections_.clear();
+    current_exclusion_mask_.release();
+
+    for (auto det : current_frame_detections_) {
+        if (det->score > oa3::P().det_score) {
+            // if (det->category_id != 73 && det->score > 0.5 ||  det->score > 0.7) { // for table scene to ignore book on the nappe
+            current_frame_good_detections_.push_back(det);
+            if (dyn_settings_.IsDynamic(det->category_id))
+                current_frame_dynamic_detections_.push_back(det);
+        }
+    }
+
+    if (!current_frame_dynamic_detections_.empty())
+        current_exclusion_mask_ = BuildExclusionMask(current_frame_dynamic_detections_, image_size,
+                                                     dyn_settings_.region, dyn_settings_.dilation);
+
+    duration<double, std::milli> ms = high_resolution_clock::now() - t_start;
+    current_filter_ms_ = ms.count();
+}
+
+void Tracking::WriteDynamicLog(double timestamp)
+{
+    if (!dyn_log_)
+        return;
+
+    DynamicFrameStats s;
+    s.frame = current_frame_idx_ - 1;   // index of the image in rgb.txt, never reset
+    s.timestamp = timestamp;
+    s.state = static_cast<int>(mState);
+    s.n_detections = current_frame_good_detections_.size();
+    s.n_dynamic = current_frame_dynamic_detections_.size();
+    s.n_keypoints = mCurrentFrame.mvKeys.size();
+    s.filter_ms = current_filter_ms_;
+    if (!current_exclusion_mask_.empty()) {
+        s.excluded_area_px = cv::countNonZero(current_exclusion_mask_);
+        for (const auto& kp : mCurrentFrame.mvKeys) {
+            int x = std::min(std::max(cvRound(kp.pt.x), 0), current_exclusion_mask_.cols - 1);
+            int y = std::min(std::max(cvRound(kp.pt.y), 0), current_exclusion_mask_.rows - 1);
+            if (current_exclusion_mask_.at<uchar>(y, x))
+                ++s.n_keypoints_in_dynamic;
+        }
+    }
+
+    std::vector<DynamicDetectionRecord> records;
+    for (const auto& det : current_frame_dynamic_detections_) {
+        DynamicDetectionRecord r;
+        r.det = det;
+        records.push_back(r);
+    }
+    dyn_log_->Write(s, records, dyn_settings_.region);
 }
 
 void Tracking::RemoveTrack(ObjectTrack::Ptr track)

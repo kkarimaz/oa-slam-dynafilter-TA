@@ -85,6 +85,7 @@ src/Osmap.cpp
 src/osmap.pb.cc
 src/ImageDetections.cc
 src/TRTDetector.cc
+src/DynamicObjects.cc
 src/Ellipse.cc
 src/Ellipsoid.cc
 src/ObjectTrack.cc

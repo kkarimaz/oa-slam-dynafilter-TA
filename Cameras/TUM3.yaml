@@ -58,3 +58,16 @@ Viewer.ViewpointY: -0.7
 Viewer.ViewpointZ: -1.8
 Viewer.ViewpointF: 500
 
+#--------------------------------------------------------------------------------------------
+# Dynamic Object Filtering (Doc/PLAN_DYNAMIC_FILTERING.md)
+#--------------------------------------------------------------------------------------------
+# 0 = original OA-SLAM behaviour, 1 = exclude features of dynamic objects and keep them out of the map
+DynamicFiltering.Enable: 0
+# COCO category ids treated as dynamic (0 = person)
+DynamicFiltering.Classes: [0]
+# Excluded region: 0 = bounding box, 1 = segmentation mask
+DynamicFiltering.Region: 0
+# Dilation of the excluded region, in pixels
+DynamicFiltering.Dilation: 10
+# Draw the ellipsoids of dynamic objects in the map viewer
+DynamicFiltering.DrawEllipsoids: 1

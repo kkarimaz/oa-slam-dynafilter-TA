@@ -130,3 +130,8 @@ add_executable(oa-slam_localization
 Examples/oa-slam_localization.cc)
 target_link_libraries(oa-slam_localization ${PROJECT_NAME})
 
+
+# Standalone detector benchmark (TensorRT precision comparison)
+add_executable(bench_detector
+tools/bench_detector.cc)
+target_link_libraries(bench_detector ${PROJECT_NAME})

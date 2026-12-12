@@ -184,6 +184,34 @@ int main(int argc, char **argv)
                  "No detections will be obtained.\n";
   }
 
+  // One parseable line naming the detector actually used, for the run logs.
+  // The engine precision is not stored in the engine file: it is taken from a
+  // fp32/fp16/int8 token in the file name (build the engines with such names).
+  {
+    std::string backend = "none", precision = "unknown";
+    if (extension == "onnx")
+    {
+      backend = "opencv-dnn-cpu";
+      precision = "fp32";
+    }
+    else if (extension == "json")
+      backend = "precomputed-json";
+    else if (extension == "engine")
+    {
+      backend = "tensorrt";
+      std::string name = detections_file.substr(detections_file.find_last_of('/') + 1);
+      std::transform(name.begin(), name.end(), name.begin(), ::tolower);
+      for (const char *p : {"int8", "fp16", "fp32"})
+        if (name.find(p) != std::string::npos)
+        {
+          precision = p;
+          break;
+        }
+    }
+    std::cout << "EFFECTIVE DETECTOR=" << detections_file << " BACKEND=" << backend
+              << " PRECISION=" << precision << std::endl;
+  }
+
   // Relocalization mode
   ORB_SLAM2::enumRelocalizationMode relocalization_mode =
       ORB_SLAM2::RELOC_POINTS;

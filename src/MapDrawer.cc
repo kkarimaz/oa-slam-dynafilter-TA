@@ -427,5 +427,40 @@ void MapDrawer::DrawMapObjects()
     }
 }
 
+void MapDrawer::DrawDynamicObjects()
+{
+    if (!dynamic_tracker_)
+        return;
+    const std::vector<DynamicTrack> tracks = dynamic_tracker_->GetTracks();
+    const size_t frame = dynamic_tracker_->GetLastFrame();
+
+    glLineWidth(1);
+    for (const auto& tr : tracks) {
+        // Only objects seen in the current frame: an old estimate of a moving
+        // object would be misleading.
+        if (!tr.has_ellipsoid || tr.last_seen_frame != frame)
+            continue;
+        glColor3f(0.9f, 0.0f, 0.0f);
+        Ellipsoid ell(tr.axes, tr.R, tr.center);
+        auto pts = ell.GeneratePointCloud();
+        int i = 0;
+        while (i < pts.rows()) {
+            glBegin(GL_LINE_STRIP);
+            for (int k = 0; k < 50 && i < pts.rows(); ++k, ++i)
+                glVertex3f(pts(i, 0), pts(i, 1), pts(i, 2));
+            glEnd();
+        }
+
+        // Trail of the recent centers
+        glColor3f(1.0f, 0.5f, 0.0f);
+        glLineWidth(2);
+        glBegin(GL_LINE_STRIP);
+        for (const auto& c : tr.trail)
+            glVertex3f(c[0], c[1], c[2]);
+        glEnd();
+        glLineWidth(1);
+    }
+}
+
 
 } //namespace ORB_SLAM

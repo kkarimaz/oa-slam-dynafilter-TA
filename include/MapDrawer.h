@@ -44,6 +44,7 @@
 #include"Map.h"
 #include"MapPoint.h"
 #include"KeyFrame.h"
+#include "DynamicObjects.h"
 #include<pangolin/pangolin.h>
 
 #include <Eigen/Dense>
@@ -67,6 +68,13 @@ public:
     void SetReferenceKeyFrame(KeyFrame *pKF);
     void GetCurrentOpenGLCameraMatrix(pangolin::OpenGlMatrix &M);
     void DrawMapObjects();
+
+    // Dynamic objects (not part of the map): red thin wireframe ellipsoids and the
+    // trail of their centers. Nothing is drawn if no tracker is set.
+    void SetDynamicObjectTracker(const DynamicObjectTracker* tracker) {
+        dynamic_tracker_ = tracker;
+    }
+    void DrawDynamicObjects();
     void SetUseCategoryColors(bool use_cat_cols) {
         use_category_cols_ = use_cat_cols;
     }
@@ -91,6 +99,7 @@ private:
 
     bool use_category_cols_;
     bool display_3d_bbox_;
+    const DynamicObjectTracker* dynamic_tracker_ = nullptr;
 };
 
 } //namespace ORB_SLAM

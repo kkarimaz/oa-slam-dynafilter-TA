@@ -169,8 +169,10 @@ void Viewer::Run()
             mpMapDrawer->DrawMapPoints(menuPointsSize, menuShowObjectsPoints);
         if(menuShowObjectsPoints)
             mpMapDrawer->DrawMapObjectsPoints(menuObjectsPointsSize);
-        if (menuShowObjects)
+        if (menuShowObjects) {
             mpMapDrawer->DrawMapObjects();
+            mpMapDrawer->DrawDynamicObjects();
+        }
 
         if (menuDistEstim)
             mpMapDrawer->DrawDistanceEstimation(mpTracker->GetCurrentMeanDepth(), mpTracker->mCurrentFrame.mTcw);

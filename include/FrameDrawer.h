@@ -125,6 +125,10 @@ protected:
     std::vector<DetectionWidget, Eigen::aligned_allocator<DetectionWidget>> detections_widgets_;
     std::vector<ObjectProjectionWidget, Eigen::aligned_allocator<ObjectProjectionWidget>> object_projections_widgets_;
 
+    // Dynamic objects of the frame: excluded region (shaded) and boxes labelled DYN
+    cv::Mat exclusion_mask_;
+    std::vector<DetectionWidget, Eigen::aligned_allocator<DetectionWidget>> dynamic_widgets_;
+
     std::mutex mMutex;
     bool use_category_cols_ = false;
     int frame_id_;

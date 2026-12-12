@@ -110,3 +110,39 @@ Cek (print kategori sementara di pembuatan track, tidak di-commit), subset `walk
 Catatan: di subset ini baseline pun tidak pernah membuat landmark orang (`LANDMARK_NEW` kategori 0 = 0 di semua run),
 karena rekonstruksi ellipsoid orang yang bergerak gagal. Jadi efek fase 3 baru terlihat di sekuens di mana
 orangnya cukup diam untuk direkonstruksi (misalnya `sitting_*`).
+
+## Fase 4: ellipsoid dinamis dan viewer
+
+| File | Status | Isi |
+|---|---|---|
+| `include/DynamicObjects.h`, `src/DynamicObjects.cc` | M | `DynamicTrack` dan `DynamicObjectTracker` |
+| `include/Tracking.h`, `src/Tracking.cc` | M | tracker dibuat kalau `Enable: 1`; `Update` dipanggil setelah `Track()`; record (track id + ellipsoid) masuk ke `dynamic_detections.csv`; ikut di-reset di `Tracking::Reset` |
+| `include/MapDrawer.h`, `src/MapDrawer.cc` | M | `DrawDynamicObjects`: ellipsoid wireframe merah tipis + jejak pusat (oranye), hanya untuk objek yang terlihat di frame ini |
+| `src/Viewer.cc` | M | panggil `DrawDynamicObjects` di samping `DrawMapObjects` (menu "Show Objects") |
+| `include/FrameDrawer.h`, `src/FrameDrawer.cc` | M | region yang dikecualikan diarsir merah transparan, bbox dinamis merah berlabel `DYN <track id>` |
+
+Penyimpangan kecil dari daftar file di plan: `System.cc` **tidak** diubah, karena `Tracking` sudah memegang
+`MapDrawer` dan langsung memanggil `SetDynamicObjectTracker`. Sebagai gantinya `Viewer.cc` perlu satu panggilan tambahan.
+
+Cara kerja `DynamicObjectTracker::Update` (per frame, hanya kalau ada detection dinamis):
+1. Track yang tidak terlihat lebih dari `time_diff` frame (`OA_TIME_DIFF`, default 30) dihapus.
+2. Asosiasi Hungarian (`dlib::max_cost_assignment`) dengan IoU 2D ke bbox terakhir, kategori sama, threshold
+   `iou2d` (`OA_IOU2D`, default 0.2). Detection tanpa pasangan jadi track baru.
+3. Kalau tracking OK: kedalaman z = median kedalaman map point (statis) di pita di bawah bbox (mulai setelah
+   dilatasi, tinggi max(40 px, 0.3 × tinggi bbox)), minimal 5 titik → `depth_source=floor`. Kalau tidak cukup,
+   pakai `current_mean_depth_` → `mean`. Kalau tracking tidak OK → tidak ada estimasi (`none`, kolom `nan`).
+4. Pusat = back-projection pusat bbox di kedalaman z, ke world. Sumbu: a = ½ lebar × z/fx, b = ½ tinggi × z/fy,
+   c = a × rasio prior (orang 0.5, lainnya 1.0). Orientasi mengikuti kamera saat ini. Pusat dan sumbu di-EMA (α = 0.5).
+   Jejak 30 pusat terakhir disimpan untuk viewer.
+
+Tracker tidak pernah menulis ke `Map`, `KeyFrame`, atau `MapPoint` (hanya membaca map point frame saat ini),
+dan akses dari thread viewer lewat salinan ber-mutex (`GetTracks`).
+
+Smoke test (subset `walking_xyz`):
+- Semua detection dinamis dapat `track_id`; di frame dengan tracking OK selalu ada estimasi ellipsoid.
+- **`depth_source=floor` tidak pernah terjadi**: tepi bawah bbox orang hampir selalu di tepi bawah gambar
+  (172 dari 200 detection punya y2 ≥ 470), dan sisanya berada di belakang meja tanpa map point lantai.
+  Jadi di sekuens ini kedalaman ellipsoid praktis selalu = rata-rata kedalaman scene. Posisinya di sepanjang
+  arah pandang kasar, dan hanya layak untuk visualisasi.
+- Run dengan viewer menyala selesai 172 frame tanpa crash. **Tampilan belum dicek secara visual.**
+- Variasi state antar run tetap besar (OK 108–152 frame dari 172, baseline 111–154), tidak ada indikasi regresi.

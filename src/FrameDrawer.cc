@@ -237,6 +237,17 @@ void FrameDrawer::Update(Tracking *pTracker)
                                         det->score, cv::Scalar(0, 0, 0),
                                         2, false)); //1.5
     }
+    // Dynamic objects: id from the dynamic tracker when available
+    exclusion_mask_ = pTracker->GetCurrentExclusionMask();
+    dynamic_widgets_.clear();
+    const auto dyn_records = pTracker->GetCurrentDynamicRecords();
+    const auto dyn_dets = pTracker->GetCurrentFrameDynamicDetections();
+    for (size_t i = 0; i < dyn_dets.size(); ++i) {
+        int id = (dyn_records.size() == dyn_dets.size()) ? dyn_records[i].track_id : -1;
+        dynamic_widgets_.push_back(DetectionWidget(dyn_dets[i]->bbox, id < 0 ? 0 : id, dyn_dets[i]->category_id,
+                                                   dyn_dets[i]->score, cv::Scalar(0, 0, 255), 2, id >= 0));
+    }
+
     auto current_frame_id = pTracker->GetCurrentFrameIdx();
     for (auto tr : tracks) {
         if (current_frame_id == tr->GetLastObsFrameId()) {
@@ -283,9 +294,29 @@ void FrameDrawer::Update(Tracking *pTracker)
 cv::Mat FrameDrawer::DrawDetections(cv::Mat img)
 {
     std::vector<DetectionWidget, Eigen::aligned_allocator<DetectionWidget>> detections;
+    std::vector<DetectionWidget, Eigen::aligned_allocator<DetectionWidget>> dynamic;
+    cv::Mat exclusion;
     {
         unique_lock<mutex> lock(mMutex);
         detections = detections_widgets_;
+        dynamic = dynamic_widgets_;
+        exclusion = exclusion_mask_;
+    }
+
+    // Shade the region whose features were excluded (the image may have a text
+    // bar below it, so only the top part matches the mask).
+    if (!exclusion.empty() && img.type() == CV_8UC3 && img.cols == exclusion.cols && img.rows >= exclusion.rows) {
+        cv::Mat roi = img(cv::Rect(0, 0, exclusion.cols, exclusion.rows));
+        cv::Mat tinted = roi.clone();
+        tinted.setTo(cv::Scalar(0, 0, 255), exclusion);
+        cv::addWeighted(roi, 0.7, tinted, 0.3, 0.0, roi);
+    }
+    for (const auto& d : dynamic) {
+        const auto& bb = d.bbox;
+        cv::rectangle(img, cv::Point2i(bb[0], bb[1]), cv::Point2i(bb[2], bb[3]), d.color, d.thickness);
+        std::string label = d.display_info ? "DYN " + std::to_string(d.id) : "DYN";
+        cv::putText(img, label, cv::Point2i(bb[0] + 3, bb[1] + 18), cv::FONT_HERSHEY_DUPLEX,
+                    0.6, d.color, 1, false);
     }
     const auto& manager = CategoryColorsManager::GetInstance();
     cv::Scalar color;

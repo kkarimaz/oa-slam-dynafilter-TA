@@ -4,6 +4,8 @@
 * - DynamicFilteringSettings: the DynamicFiltering.* keys of the settings YAML.
 * - BuildExclusionMask: image region (bbox or segmentation mask, dilated) whose
 *   ORB features must not be used.
+* - DynamicObjectTracker: dynamic tracks with a per-frame ellipsoid estimate,
+*   kept apart from the map (visualization and log only).
 * - DynamicFrameLog: per-frame CSV logs (dynamic_frame_stats.csv,
 *   dynamic_detections.csv) in the output folder.
 *
@@ -14,18 +16,25 @@
 #ifndef DYNAMIC_OBJECTS_H
 #define DYNAMIC_OBJECTS_H
 
+#include <deque>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_set>
 #include <vector>
 
+#include <Eigen/Dense>
 #include <opencv2/core/core.hpp>
+#include <opencv2/features2d/features2d.hpp>
 
 #include "ImageDetections.h"
+#include "Utils.h"
 
 namespace ORB_SLAM2
 {
+
+class MapPoint;
 
 struct DynamicFilteringSettings
 {
@@ -79,6 +88,65 @@ struct DynamicFrameStats
     size_t n_keypoints_in_dynamic = 0;
     double filter_ms = 0.0;
 };
+
+// A dynamic object followed over frames. It lives only here: it is never an
+// ObjectTrack nor a MapObject, so it is invisible to every optimization and to
+// relocalization. Units of center/axes are the SLAM map units (no metric scale).
+struct DynamicTrack
+{
+    int id = -1;
+    unsigned int category_id = 0;
+    BBox2 last_bbox;
+    size_t last_seen_frame = 0;
+    bool has_ellipsoid = false;
+    Eigen::Vector3d center = Eigen::Vector3d::Zero();   // world frame
+    Eigen::Vector3d axes = Eigen::Vector3d::Zero();     // half-axes
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();    // orientation (world)
+    std::deque<Eigen::Vector3d> trail;                  // recent centers
+    std::string depth_source = "none";
+};
+
+class DynamicObjectTracker
+{
+public:
+    // exclusion_dilation: DynamicFiltering.Dilation, to skip the excluded band under the bbox.
+    DynamicObjectTracker(double min_iou, int max_frames_unseen, int exclusion_dilation);
+
+    // Associate the dynamic detections of a frame to tracks (Hungarian on 2D IoU,
+    // same category) and update the per-frame ellipsoid estimate.
+    // Tcw: 4x4 CV_32F camera pose, empty if tracking is not OK (no estimate then).
+    // keys/map_points/outliers: current Frame features, used for the depth estimate.
+    // Returns one log record per detection, in the order of `dets`.
+    std::vector<DynamicDetectionRecord> Update(size_t frame, const std::vector<Detection::Ptr>& dets,
+                                               const cv::Mat& Tcw, const Eigen::Matrix3d& K,
+                                               const std::vector<cv::KeyPoint>& keys,
+                                               const std::vector<MapPoint*>& map_points,
+                                               const std::vector<bool>& outliers,
+                                               double mean_depth);
+
+    // Thread-safe copy for the viewer.
+    std::vector<DynamicTrack> GetTracks() const;
+    size_t GetLastFrame() const;
+
+    // Map reset: the world frame changes, drop everything.
+    void Reset();
+
+private:
+    // Depth of the object: median depth of the static map points in a band just
+    // below the bbox (the floor at the object's feet); fallback to the mean scene depth.
+    double EstimateDepth(const BBox2& bb, const Matrix34d& Rt,
+                         const std::vector<cv::KeyPoint>& keys, const std::vector<MapPoint*>& map_points,
+                         const std::vector<bool>& outliers, double mean_depth, std::string& source) const;
+
+    double min_iou_;
+    int max_frames_unseen_;
+    int exclusion_dilation_;
+    int next_id_ = 0;
+    size_t last_frame_ = 0;
+    std::vector<DynamicTrack> tracks_;
+    mutable std::mutex mutex_;
+};
+
 
 class DynamicFrameLog
 {

@@ -193,6 +193,12 @@ public:
         return current_frame_dynamic_detections_;
     }
 
+    // Dynamic detections of the current frame with their track id / ellipsoid
+    // (empty when the dynamic tracker did not run on this frame).
+    std::vector<DynamicDetectionRecord> GetCurrentDynamicRecords() {
+        return current_dynamic_records_;
+    }
+
     // Region whose features are excluded in the current frame (empty if none).
     cv::Mat GetCurrentExclusionMask() {
         return current_exclusion_mask_;
@@ -319,6 +325,8 @@ protected:
     DynamicFilteringSettings dyn_settings_;
     std::unique_ptr<DynamicFrameLog> dyn_log_;
     std::vector<Detection::Ptr> current_frame_dynamic_detections_;
+    std::vector<DynamicDetectionRecord> current_dynamic_records_;
+    std::unique_ptr<DynamicObjectTracker> dyn_tracker_;   // null when disabled
     cv::Mat current_exclusion_mask_;
     double current_filter_ms_ = 0.0;
     long current_fast_candidates_ = 0;

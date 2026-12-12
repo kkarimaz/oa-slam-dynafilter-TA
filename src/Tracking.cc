@@ -191,6 +191,12 @@ Tracking::Tracking(System *pSys, ORBVocabulary* pVoc, FrameDrawer *pFrameDrawer,
     dyn_settings_ = DynamicFilteringSettings::Load(fSettings);
     dyn_settings_.Print();
     dyn_log_.reset(new DynamicFrameLog(output_folder));
+    if (dyn_settings_.enable) {
+        dyn_tracker_.reset(new DynamicObjectTracker(oa3::P().iou2d, oa3::P().time_diff,
+                                                   dyn_settings_.dilation));
+        if (dyn_settings_.draw_ellipsoids && mpMapDrawer)
+            mpMapDrawer->SetDynamicObjectTracker(dyn_tracker_.get());
+    }
 }
 
 void Tracking::SetLocalMapper(LocalMapping *pLocalMapper)
@@ -393,6 +399,14 @@ cv::Mat Tracking::GrabImageMonocular(const cv::Mat &im, const double &timestamp,
         // for (auto tr : objectTracks_) {
         //     std::cout << "    - tr " << tr->GetId() << " : " << tr->GetNbObservations() << "\n";
         // }
+
+        // Dynamic objects: per-frame ellipsoid estimate, kept out of the map
+        if (dyn_tracker_ && !current_frame_dynamic_detections_.empty()) {
+            cv::Mat Tcw = (mState == Tracking::OK) ? mCurrentFrame.mTcw : cv::Mat();
+            current_dynamic_records_ = dyn_tracker_->Update(current_frame_idx_ - 1, current_frame_dynamic_detections_,
+                                                            Tcw, K_, mCurrentFrame.mvKeys, mCurrentFrame.mvpMapPoints,
+                                                            mCurrentFrame.mvbOutlier, current_mean_depth_);
+        }
 
         double MIN_2D_IOU_THRESH = oa3::P().iou2d;
         double MIN_3D_IOU_THRESH = oa3::P().iou3d;
@@ -669,6 +683,7 @@ void Tracking::SplitDetections(const std::vector<Detection::Ptr>& detections, co
     current_frame_detections_ = detections;
     current_frame_good_detections_.clear();
     current_frame_dynamic_detections_.clear();
+    current_dynamic_records_.clear();
     current_exclusion_mask_.release();
 
     for (auto det : current_frame_detections_) {
@@ -717,11 +732,16 @@ void Tracking::WriteDynamicLog(double timestamp)
         }
     }
 
-    std::vector<DynamicDetectionRecord> records;
-    for (const auto& det : current_frame_dynamic_detections_) {
-        DynamicDetectionRecord r;
-        r.det = det;
-        records.push_back(r);
+    // Records from the dynamic tracker; without it (e.g. forced relocalization),
+    // the detections are logged without track id and ellipsoid.
+    std::vector<DynamicDetectionRecord> records = current_dynamic_records_;
+    if (records.size() != current_frame_dynamic_detections_.size()) {
+        records.clear();
+        for (const auto& det : current_frame_dynamic_detections_) {
+            DynamicDetectionRecord r;
+            r.det = det;
+            records.push_back(r);
+        }
     }
     dyn_log_->Write(s, records, dyn_settings_.region);
 }
@@ -2142,6 +2162,8 @@ void Tracking::Reset()
 
     // Clear Map (this erase MapPoints and KeyFrames)
     objectTracks_.clear();
+    if (dyn_tracker_)
+        dyn_tracker_->Reset();
     mpMap->clear();
 
 

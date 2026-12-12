@@ -21,6 +21,8 @@ Example (on the Jetson):
 """
 
 import argparse
+import hashlib
+import json
 import os
 import random
 import re
@@ -55,8 +57,32 @@ def forbidden_dirs(config_path):
         for line in f:
             m = re.match(r"\s*seq_dir:\s*(\S+)", line)
             if m:
-                dirs.append(os.path.realpath(m.group(1)))
+                dirs.append(os.path.realpath(m.group(1).strip("'\"")))
+    if not dirs:
+        sys.exit("no seq_dir found in %s: is it an oa3 campaign config?" % config_path)
     return dirs
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_cache_meta(cache_path, meta):
+    """A cache is reused only if it was made from the same ONNX and input size."""
+    if not os.path.exists(cache_path):
+        return
+    meta_path = cache_path + ".meta.json"
+    if not os.path.exists(meta_path):
+        sys.exit("%s exists but has no %s: delete it or use another --cache" % (cache_path, meta_path))
+    with open(meta_path) as f:
+        old = json.load(f)
+    if old.get("onnx_sha256") != meta["onnx_sha256"] or old.get("input") != meta["input"]:
+        sys.exit("%s was made for another ONNX/input size (%s): delete it or use another --cache"
+                 % (cache_path, old))
 
 
 def preprocess(path, width, height):
@@ -102,7 +128,7 @@ class DeviceBuffer:
                                     self._cudart.cudaMemcpyKind.cudaMemcpyHostToDevice)
 
 
-def make_calibrator(trt, images, width, height, cache_path):
+def make_calibrator(trt, images, width, height, cache_path, meta):
     class EntropyCalibrator(trt.IInt8EntropyCalibrator2):
         def __init__(self):
             trt.IInt8EntropyCalibrator2.__init__(self)
@@ -133,6 +159,8 @@ def make_calibrator(trt, images, width, height, cache_path):
         def write_calibration_cache(self, cache):
             with open(cache_path, "wb") as f:
                 f.write(cache)
+            with open(cache_path + ".meta.json", "w") as f:
+                json.dump(meta, f, indent=2)
             print("Wrote calibration cache " + cache_path)
 
     return EntropyCalibrator()
@@ -148,8 +176,8 @@ def main():
     ap.add_argument("--engine", help="also build and save the INT8 engine here")
     ap.add_argument("--no-fp16-fallback", action="store_true", help="do not allow FP16 for non-INT8 layers")
     ap.add_argument("--workspace-mb", type=int, default=2048)
-    ap.add_argument("--forbid-config", action="append", default=[],
-                    help="oa3 campaign config whose seq_dir images must not be used (repeatable)")
+    ap.add_argument("--forbid-config", action="append", required=True,
+                    help="oa3 campaign config whose seq_dir images must not be used (required, repeatable)")
     ap.add_argument("--used-list", help="where to log the images used (default: <cache>.images.txt)")
     args = ap.parse_args()
 
@@ -191,12 +219,17 @@ def main():
     if channels != 3 or height <= 0 or width <= 0:
         sys.exit("expected a static 1x3xHxW input")
 
+    meta = {"onnx": os.path.abspath(args.onnx), "onnx_sha256": file_sha256(args.onnx),
+            "input": [int(channels), int(height), int(width)], "num_images": len(images),
+            "seed": args.seed, "images_list": os.path.abspath(used_list)}
+    check_cache_meta(args.cache, meta)
+
     config = builder.create_builder_config()
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, args.workspace_mb << 20)
     config.set_flag(trt.BuilderFlag.INT8)
     if not args.no_fp16_fallback:
         config.set_flag(trt.BuilderFlag.FP16)
-    config.int8_calibrator = make_calibrator(trt, images, width, height, args.cache)
+    config.int8_calibrator = make_calibrator(trt, images, width, height, args.cache, meta)
 
     print("Building the INT8 engine (calibration runs first; this takes a while on the Jetson) ...")
     serialized = builder.build_serialized_network(network, config)

@@ -1,9 +1,170 @@
-# Log perubahan: dynamic object filtering + kuantisasi TensorRT
+# Laporan perubahan: dynamic object filtering + kuantisasi TensorRT
 
 Plan yang di-approve: `Doc/PLAN_DYNAMIC_FILTERING.md`. Base: branch `jetson`, commit `eb6c81e`.
-Log ini di-update tiap fase. Laporan lengkap (format `change-report`) ditulis di akhir.
+Perubahan kode ada di 14 commit, dari `e585e7b` sampai `cef18d3` (31 file termasuk dokumen ini, +2277/−18 baris sebelum laporan ini ditulis), plus commit laporan ini. Bagian 1–9 adalah laporan
+akhir. Lampiran di bawahnya berisi log per fase, termasuk angka smoke test.
 
-## Fase 0: persiapan
+## 1. Ringkasan
+
+- Dengan satu saklar YAML (`DynamicFiltering.Enable`), binary yang sama bisa jalan sebagai OA-SLAM asli atau dengan filtering objek dinamis.
+- Detection dari kelas COCO yang dianggap dinamis (default: person) dipisahkan **sebelum** ekstraksi ORB. Region-nya (bbox atau mask segmentasi, plus dilatasi) dibuang dari ekstraksi, jadi fitur di objek dinamis tidak pernah ada di `Frame`/`KeyFrame`. Akibatnya fitur itu tidak dipakai di inisialisasi, tracking, keyframe, triangulasi, relokalisasi, loop closing, maupun BA.
+- Budget fitur ORB tetap terpakai penuh di area statis (filter sebelum `DistributeOctTree`).
+- Objek dinamis tidak pernah jadi object track / landmark ellipsoid, dan tidak dipakai relokalisasi berbasis objek. Objek statis tetap seperti OA-SLAM asli.
+- Objek dinamis tetap dilacak (ID per track) dan diberi ellipsoid per frame untuk visualisasi (merah di map viewer) dan log. Ellipsoid ini tidak masuk optimisasi apa pun.
+- Dua log CSV baru per run: `dynamic_frame_stats.csv` dan `dynamic_detections.csv`.
+- Tool kuantisasi: benchmark detector standalone (C++), kalibrasi INT8, build engine FP32/FP16/INT8, evaluasi mAP box/mask, dan ringkasan + plot. Bagian TensorRT harus dijalankan di Jetson.
+
+## 2. File yang diubah / ditambah / dihapus
+
+Tidak ada file yang dihapus. `Thirdparty/` dan `Vocabulary/` tidak diubah (library DBoW2/g2o dan `ORBvoc.txt` hasil build yang gitignored disalin ke laptop untuk build lokal).
+
+| Path | Status | Apa yang berubah | Kenapa |
+|---|---|---|---|
+| `include/DynamicObjects.h`, `src/DynamicObjects.cc` | A | settings `DynamicFiltering.*`, `BuildExclusionMask`, `DynamicObjectTracker`, `DynamicFrameLog` | semua logika baru di satu modul |
+| `include/Tracking.h`, `src/Tracking.cc` | M | baca settings; `SplitDetections` sebelum `Frame`; mask ke `Frame`; `UpdateDynamicObjects`; `WriteDynamicLog`; reset tracker | titik masuk filtering |
+| `include/ORBextractor.h`, `src/ORBextractor.cc` | M | parameter `mask` dipakai, filter per sel FAST, penghitung kandidat | pengecualian fitur (opsi A) |
+| `include/Frame.h`, `src/Frame.cc` | M | constructor monokular terima `exclusionMask` opsional | meneruskan mask ke ekstraktor |
+| `include/MapDrawer.h`, `src/MapDrawer.cc`, `src/Viewer.cc` | M | `DrawDynamicObjects` + pemanggilannya | ellipsoid dinamis di map viewer |
+| `include/FrameDrawer.h`, `src/FrameDrawer.cc` | M | arsiran region dikecualikan, bbox `DYN <id>` | tampilan frame |
+| `include/ImageDetections.h`, `src/ImageDetections.cc`, `src/TRTDetector.cc` | M | `DetectionTiming` per tahap | benchmark latency |
+| `Examples/oa-slam.cc` | M | warning file ignore vs kelas dinamis; 3 baris `EFFECTIVE DETECTOR*` | keamanan konfigurasi, log run |
+| `CMakeLists.txt` | M | `src/DynamicObjects.cc`, target `bench_detector` | build |
+| `Cameras/TUM1.yaml`, `TUM2.yaml`, `TUM3.yaml`, `bonn.yaml` | M | blok `DynamicFiltering.*`, `Enable: 0` | saklar config |
+| `tools/bench_detector.cc` | A | micro-benchmark + dump detection | Goal 2 |
+| `tools/trt/calibrate_int8.py`, `build_engines.sh`, `eval_map.py`, `quant_summary.py`, `README.md` | A | kalibrasi, build engine, mAP, ringkasan, langkah Jetson | Goal 2 |
+| `Doc/PLAN_DYNAMIC_FILTERING.md`, `Doc/CHANGES_DYNAMIC_FILTERING.md` | A | plan + laporan ini | dokumentasi |
+| `.gitignore` | M | `archify/` | diagram lokal |
+
+## 3. Perubahan per modul
+
+**Tracking** (`src/Tracking.cc`)
+- Constructor (`:191`): baca `DynamicFilteringSettings`, cetak, buat `DynamicFrameLog`. Kalau `Enable: 1`, buat `DynamicObjectTracker` dan daftarkan ke `MapDrawer`.
+- `GrabImageMonocular`: dulu `Frame` dibuat dulu, lalu detection disaring score > 0,5. Sekarang `SplitDetections` (`:324`, definisi `:674`) dipanggil dulu. Ia menyaring score, memisahkan statis/dinamis, dan membangun mask. Setelah itu `Frame` dibuat dengan mask (`:328`). Tidak ada kode di antara kedua titik itu yang memakai detection, jadi urutan baru setara dengan baseline.
+- `current_frame_good_detections_` sekarang hanya berisi detection statis saat filtering aktif (semua detection kalau mati). List ini satu-satunya input asosiasi objek dan `RelocalizationFromObjects`.
+- `UpdateDynamicObjects` (`:705`) dipanggil tiap frame sebelum `FrameDrawer::Update`, di cabang tracking biasa (`:404`) dan relokalisasi paksa (`:353`).
+- `WriteDynamicLog` (`:717`) dipanggil di akhir tiap frame. `Reset` (`:2173`) ikut mengosongkan tracker dinamis.
+
+**ORBextractor** (`src/ORBextractor.cc`)
+- Dulu `mask` diabaikan. Sekarang `operator()` menyimpan mask yang valid (`:1092`), dan `ComputeKeyPointsOctTree` memanggil `FilterByExclusionMask` (`:772`) setelah tiap pemanggilan FAST per sel (`:840`, `:848`).
+- Filter jalan sebelum cek "sel kosong", jadi sel yang sebagian tertutup tetap mencoba `minThFAST`. Koordinat corner dipetakan ke gambar asli dengan × `mvScaleFactor[level]`.
+- Mask kosong menghasilkan perilaku asli (diverifikasi bit per bit).
+
+**Frame** (`src/Frame.cc:175`, `:192`): constructor monokular memanggil ekstraktor langsung dengan mask. Stereo/RGB-D tidak berubah.
+
+**ObjectTrack / MapObject / LocalObjectMapping / Optimizer / LoopClosing / LocalMapping**: tidak diubah. Objek dinamis tidak pernah sampai ke modul-modul ini karena struktur input Tracking.
+
+**DynamicObjectTracker** (`src/DynamicObjects.cc:137–291`)
+- Hungarian 2D-IoU per kategori.
+- Kedalaman dari map point statis di bawah bbox (`EstimateDepth`, `:137`), fallback ke rata-rata kedalaman scene.
+- Ellipsoid dari ukuran bbox, smoothing EMA, jejak pusat.
+- Track kedaluwarsa setelah `time_diff` frame. Akses viewer lewat salinan ber-mutex.
+
+**Viewer**
+- `MapDrawer::DrawDynamicObjects` (`src/MapDrawer.cc:430`, dipanggil dari `src/Viewer.cc:174` di menu "Show Objects"): ellipsoid wireframe merah tipis + jejak oranye, hanya untuk objek yang diestimasi di frame terakhir.
+- `FrameDrawer` (`src/FrameDrawer.cc:241`, `:312`): region dikecualikan diarsir merah 30%, bbox dinamis merah berlabel `DYN <id>`.
+
+**Detector wrapper**: `ObjectDetector::detect` (`src/ImageDetections.cc:276`) dan `TRTDetector::detect` (`src/TRTDetector.cc:248`) mencatat durasi preprocess / inference / postprocess. Output detection tidak berubah.
+
+**oa-slam**
+- Warning kalau kelas dinamis juga ada di file ignore (`Examples/oa-slam.cc:149`).
+- `oa3::P()` dipanggil lalu 3 baris `EFFECTIVE DETECTOR`, `DETECTOR_BACKEND`, `DETECTOR_PRECISION` dicetak setelah 7 baris `OA_*` (`:293`).
+
+## 4. Parameter config baru
+
+| Key | Default (key tidak ada) | Nilai di `Cameras/*.yaml` | Efek |
+|---|---|---|---|
+| `DynamicFiltering.Enable` | 0 | 0 | 0 = OA-SLAM asli; 1 = filtering, objek dinamis keluar dari peta, tracker dinamis aktif |
+| `DynamicFiltering.Classes` | `[0]` | `[0]` | ID kelas COCO (0–79, indeks model) yang dianggap dinamis |
+| `DynamicFiltering.Region` | 0 | 0 | 0 = bbox, 1 = mask segmentasi (fallback bbox kalau mask kosong) |
+| `DynamicFiltering.Dilation` | 10 | 10 | pelebaran region (px, gambar asli) |
+| `DynamicFiltering.DrawEllipsoids` | 1 | 1 | gambar ellipsoid dinamis di map viewer |
+
+Parameter yang sudah ada dan ikut dipakai tracker dinamis: `OA_IOU2D` (default 0,2) dan `OA_TIME_DIFF` (default 30).
+Threshold score detection tetap `OA_DET_SCORE` (default 0,5).
+
+## 5. Keputusan desain
+
+- **Filter di level `Frame`, bukan di tiap jalur.** Semua jalur mengambil keypoint dari `Frame`/`KeyFrame`, jadi satu titik cukup. Alternatif yang ditolak: menambal tiap jalur (init, tracking, mapping, reloc, loop, BA), karena rawan ada yang terlewat.
+- **Opsi A: buang corner FAST sebelum `DistributeOctTree`.** Alternatif yang ditolak: (B) buang keypoint setelah ekstraksi, karena jumlah fitur turun sebanding luas orang (di smoke test ±35% fitur jatuh di bbox orang). Juga ditolak: menghitamkan piksel, karena tepi hitam jadi corner palsu.
+- **Filter sebelum cek sel kosong**, supaya sel yang sebagian tertutup tetap dapat fitur dari threshold rendah.
+- **Bbox default, mask opsi.** Sesuai spec. Mask membuang area lebih kecil (smoke test: 79 rb vs 120 rb px per frame berorang).
+- **Objek dinamis dipisah secara struktural** (tidak masuk `current_frame_good_detections_`). Ini menjamin nol pengaruh ke pose kamera lewat objek tanpa perlu `if` di Optimizer/LocalObjectMapping/relokalisasi.
+- **Ellipsoid dinamis single-view per frame** (bukan inisialisasi multi-view OA-SLAM, yang mengasumsikan objek diam). Kedalaman dari "lantai di bawah kaki", fallback rata-rata scene, karena sistemnya monokular tanpa depth. Hanya untuk visualisasi dan log, satuannya skala SLAM.
+- **Kelas dinamis berbasis label, tanpa cek gerakan.** Orang yang diam tetap dianggap dinamis (sesuai spec, cek gerakan di luar scope).
+- **Precision dipilih lewat path engine** (argumen ke-4 / `det_json`), bukan key YAML: tidak perlu compile ulang, dan sudah cocok dengan harness oa3.
+- **mAP dihitung dari detection C++** (dump `bench_detector`), supaya pipeline yang dievaluasi sama persis dengan yang dipakai SLAM.
+
+## 6. Cara build & menjalankan
+
+Build (laptop dan Jetson sama, TensorRT otomatis aktif kalau `nvinfer` ditemukan):
+```bash
+./build.sh            # pertama kali; setelah itu cukup: cd build && cmake .. && make -j4
+```
+
+Run monokular (dari folder output, `out_name` tanpa path):
+```bash
+R=/home/itmcs/khansa/oa-slam-yolov8n-seg
+OASLAM_HEADLESS=1 $R/bin/oa-slam $R/Vocabulary/ORBvoc.txt <camera.yaml> <seq_dir>/rgb.txt <model> null points+objects <out_name>
+```
+- **Baseline**: `<camera.yaml>` = `Cameras/TUM3.yaml` (atau TUM1/TUM2/bonn sesuai sekuens), yang berisi `Enable: 0`.
+- **Dynamic filtering**: salinan YAML yang sama dengan `DynamicFiltering.Enable: 1` (dan `Region: 1` untuk varian mask). Salinan ini belum dibuat, karena detail running sengaja ditunda.
+- **Per precision**: `<model>` = `yolov8n-seg-640-fp32.engine` / `-fp16.engine` / `-int8.engine`. Precision tercatat di baris `EFFECTIVE DETECTOR_PRECISION`.
+- **Harness oa3**: `cd oa3-agent && python3 -m oa3.<module> --config <config>.yaml`. Untuk filtering dan per-precision perlu config campaign baru (field `yaml:` dan `det_json:` per sekuens). Ini juga bagian dari detail running yang ditunda.
+
+Tool kuantisasi: lihat `tools/trt/README.md` (kalibrasi → `build_engines.sh` → `bench_detector` → `eval_map.py` → `quant_summary.py`).
+
+## 7. Hasil uji
+
+Semua uji di laptop, pada subset lokal `walking_xyz` (172 gambar, tiap frame ke-5, tanpa ground truth). **ATE/RPE belum diukur sama sekali.** Angka di bawah hanya smoke test, bukan hasil skripsi.
+
+- Build laptop (tanpa TensorRT) bersih di setiap commit.
+- **Switch mati = baseline**: ekstraktor baru dengan mask kosong identik bit per bit dengan baseline (172 gambar, budget 3000 dan 6000), diuji dengan `OPENCV_FOR_THREADS_NUM=1` + `setarch -R`. Tanpa itu, baseline sendiri tidak deterministik.
+- **Pengecualian fitur**: `n_keypoints_in_dynamic` maksimum 0 di mode bbox dan mask. Keypoint per frame berorang tetap 3163 (bbox) / 2974 (mask) dengan budget 3000. Overhead filter ±0,3 ms/frame.
+- **Peta objek**: dengan `Enable: 0` dibuat 7 track orang, dengan bbox/mask 0. Track objek statis tetap dibuat.
+- **Ellipsoid dinamis**: semua detection dinamis dapat `track_id`. Saat tracking OK selalu ada estimasi. `depth_source` selalu `mean`, tidak pernah `floor` (lihat bagian 8).
+- **Viewer**: run dengan viewer menyala selesai tanpa crash. **Tampilan belum dicek secara visual.**
+- **Stabilitas**: variasi state antar run besar di baseline maupun versi baru (frame OK 108–154 dari 172). Tidak ada indikasi regresi, tapi subset ini terlalu kecil untuk menilai akurasi.
+- **Tool**:
+  - `bench_detector` ONNX 320 di CPU laptop: end-to-end 26 ms.
+  - `eval_map.py` dengan GT sintetis: mAP 1,0 (plumbing benar).
+  - Preprocessing `calibrate_int8.py` identik dengan `blobFromImage`.
+  - Guard kalibrasi diuji.
+- **Belum diuji** (butuh Jetson): semua kode TensorRT (`TRTDetector` timing, `bench_detector` mode `.engine`, `calibrate_int8.py` bagian TensorRT/pycuda, `build_engines.sh`).
+- **Review** `diff-reviewer`: tidak ada masalah blocking. 2 bug dan 2 celah diperbaiki (lihat lampiran fase 6).
+
+## 8. Keterbatasan & risiko
+
+- **Kedalaman ellipsoid dinamis kasar.** Di `walking_xyz` kaki orang hampir selalu terpotong tepi bawah gambar atau tertutup meja, jadi kedalaman = rata-rata scene. Posisi ellipsoid di sepanjang arah pandang tidak akurat. Ini hanya visualisasi, tidak boleh diklaim metrik.
+- **Detektor jadi batas atas.** Miss detection (score < 0,5, orang terpotong, blur) berarti fitur orang lolos. Kelas di luar COCO tidak bisa difilter. INT8 bisa menurunkan recall, dan efeknya ikut ke ATE.
+- **Kelas ≠ gerakan.** Orang yang diam (`sitting_*`) tetap dibuang, sehingga fitur statis ikut hilang. Benda statis yang digeser tidak difilter.
+- **Dilatasi tetap 10 px di semua level piramida.** Patch deskriptor di level atas jauh lebih besar, jadi keypoint level atas dekat tepi region masih bisa "melihat" sebagian orang.
+- **Baseline ORB-SLAM tidak deterministik** (OpenCV multithread + alamat memori). Perbandingan harus pakai pengulangan (5×) dan uji statistik, sesuai harness oa3.
+- **Precision dari nama file engine.** Engine tanpa token `fp32/fp16/int8` tercatat `unknown`, misalnya engine lama `yolov8n-seg.engine`.
+- **mAP dengan threshold 0,5** lebih rendah dari angka ultralytics. Hanya untuk membandingkan antar precision.
+- **`gpu_mem_MB` di Jetson** adalah memori sistem bersama (`cudaMemGetInfo`), bisa terganggu proses lain.
+- **Penyimpangan dari plan:**
+  - `System.cc` tidak diubah, `Viewer.cc` diubah (1 panggilan).
+  - `FrameDrawer` mengarsir region, bukan menandai keypoint yang dibuang, karena keypoint itu memang tidak pernah dibuat.
+  - Rencana `tools/trt/build_engine_int8.py` jadi `calibrate_int8.py` + `build_engines.sh`.
+  - Tambahan di luar daftar file plan: `quant_summary.py`, `tools/trt/README.md`, timing di `ImageDetections.h/.cc` + `TRTDetector.cc`, dan `.gitignore`.
+- **Porting doc dan handover belum ada.** Desain ini belum dicocokkan dengan implementasi sebelumnya di repo lain.
+
+## 9. TODO / yang perlu Khansa lakukan
+
+1. **Cek viewer secara visual** di laptop. Contoh: jalankan `bin/oa-slam` tanpa `OASLAM_HEADLESS` dengan YAML `Enable: 1`, lalu lihat arsiran merah, label `DYN`, dan ellipsoid merah.
+2. **Di Jetson:** `git pull`, build (`cd build && cmake .. && make -j4`). Ini juga pertama kalinya kode TensorRT di-compile. Kalau ada error, kirim log-nya.
+3. **Putuskan:** ukuran input perbandingan (320/640), folder gambar kalibrasi (tidak boleh overlap dengan sekuens evaluasi), dan validation set mAP.
+4. **Cek Python di Jetson:** `tensorrt`, `pycuda` atau `cuda-python`, `pycocotools`, `cv2` (`tools/trt/README.md` §0).
+5. **Jalankan alur kuantisasi** di `tools/trt/README.md` (kalibrasi, build 3 engine, benchmark dengan `tegrastats`, mAP).
+6. **Detail running** (masih ditunda): YAML `Enable: 1` (bbox dan mask) per kamera, config campaign oa3 untuk baseline vs filtering dan per precision, lalu run 5× dan evaluasi dengan protokol `-a`.
+7. **Kalau porting doc / handover masuk ke `Doc/`:** cocokkan dengan implementasi ini.
+8. **`CLAUDE.md` dan `.claude/` masih untracked:** putuskan mau di-commit atau tidak.
+
+---
+
+# Lampiran: log per fase
+
+### Fase 0: persiapan
 
 | File | Status | Isi |
 |---|---|---|
@@ -19,7 +180,7 @@ Smoke test: drive KINGSTON tidak ter-mount, jadi dipakai salinan lokal `walking_
 Baseline jalan sampai selesai. Variasi antar run besar: dari 3 run binary yang sama, jumlah frame
 belum inisialisasi 6, 52, dan 10. Jadi state/trajektori antar run tidak bisa dibandingkan persis.
 
-## Fase 1: config, klasifikasi statis/dinamis, log
+### Fase 1: config, klasifikasi statis/dinamis, log
 
 | File | Status | Isi |
 |---|---|---|
@@ -58,7 +219,7 @@ Log di folder output (`out_name/`):
 Smoke test (`Enable: 1`, bbox): 137 dari 172 frame punya orang. Rata-rata region 95.655 px (31% gambar),
 dan 1109 dari 3160 keypoint per frame (35%) jatuh di region dinamis. `Enable: 0`: `n_dynamic` selalu 0.
 
-## Fase 2: pengecualian fitur (opsi A)
+### Fase 2: pengecualian fitur (opsi A)
 
 | File | Status | Isi |
 |---|---|---|
@@ -87,7 +248,7 @@ Smoke test (172 gambar subset `walking_xyz`, 137 frame berisi orang):
 | bbox | 3163 | 0 | 120.092 | 7080 dari 11.243 | 0,30 |
 | mask | 2974 | 0 | 79.008 | 4725 dari 9650 | 0,27 |
 
-## Fase 3: detection dinamis tidak masuk peta objek
+### Fase 3: detection dinamis tidak masuk peta objek
 
 | File | Status | Isi |
 |---|---|---|
@@ -111,7 +272,7 @@ Catatan: di subset ini baseline pun tidak pernah membuat landmark orang (`LANDMA
 karena rekonstruksi ellipsoid orang yang bergerak gagal. Jadi efek fase 3 baru terlihat di sekuens di mana
 orangnya cukup diam untuk direkonstruksi (misalnya `sitting_*`).
 
-## Fase 4: ellipsoid dinamis dan viewer
+### Fase 4: ellipsoid dinamis dan viewer
 
 | File | Status | Isi |
 |---|---|---|
@@ -147,12 +308,12 @@ Smoke test (subset `walking_xyz`):
 - Run dengan viewer menyala selesai 172 frame tanpa crash. **Tampilan belum dicek secara visual.**
 - Variasi state antar run tetap besar (OK 108–152 frame dari 172, baseline 111–154), tidak ada indikasi regresi.
 
-## Fase 5: tool kuantisasi TensorRT
+### Fase 5: tool kuantisasi TensorRT
 
 | File | Status | Isi |
 |---|---|---|
 | `include/ImageDetections.h`, `src/ImageDetections.cc`, `src/TRTDetector.cc` | M | `DetectionTiming` + `GetLastTiming()`: durasi preprocess / inference / postprocess (termasuk decode mask) dari `detect()` terakhir. Untuk TensorRT, inference termasuk copy host↔device. Output detection tidak berubah. |
-| `Examples/oa-slam.cc` | M | satu baris `EFFECTIVE DETECTOR=<file> BACKEND=<...> PRECISION=<...>` (cocok dengan pola `EFFECTIVE` yang sudah diparse harness oa3). Precision engine diambil dari token `fp32/fp16/int8` di nama file. |
+| `Examples/oa-slam.cc` | M | echo detector yang dipakai (`EFFECTIVE DETECTOR=...`; versi akhir dipecah jadi 3 key, lihat fase 6). Precision engine diambil dari token `fp32/fp16/int8` di nama file. |
 | `tools/bench_detector.cc`, `CMakeLists.txt` | A/M | executable `bin/bench_detector`: warmup 50 + ukur 500 iterasi, mean/p50/p95 per tahap, FPS, ukuran model, memori device (`cudaMemGetInfo`) dan peak RSS → 1 baris CSV. Mode `--dump` menulis detection (bbox, kelas, poligon mask) sebagai JSON lines untuk mAP. |
 | `tools/trt/calibrate_int8.py` | A | kalibrasi INT8 dengan TensorRT Python API (`IInt8EntropyCalibrator2`), preprocessing identik dengan `TRTDetector`; menolak gambar kalibrasi yang ada di `seq_dir` config oa3 (`--forbid-config`); mencatat daftar gambar yang dipakai; opsional langsung menyimpan engine INT8 |
 | `tools/trt/build_engines.sh` | A | `trtexec` FP32 / FP16 / INT8 (`--int8 --fp16 --calib=<cache>`) dari satu ONNX, log + `BUILD_COMMANDS.md` di `oa3-agent/engine_build/` |
@@ -174,3 +335,18 @@ Diuji di laptop:
 **Belum diuji** (tidak ada CUDA/TensorRT di laptop): kode TensorRT di `TRTDetector.cc` (timing) dan
 `bench_detector` mode `.engine`, `calibrate_int8.py` bagian TensorRT/pycuda, `build_engines.sh`.
 Semua harus dicek pertama kali di Jetson.
+
+### Fase 6: review dan perbaikan
+
+Subagent `diff-reviewer` membaca seluruh perubahan terhadap plan. Tidak ada masalah blocking. Yang diperbaiki:
+
+| Temuan | Perbaikan | Commit |
+|---|---|---|
+| Ellipsoid dinamis tetap tergambar setelah orangnya pergi atau tracking LOST, karena tracker hanya di-update di frame berisi detection dinamis; track lama juga tidak pernah kedaluwarsa | `UpdateDynamicObjects` dipanggil tiap frame di kedua cabang, sebelum `FrameDrawer::Update`; viewer hanya menggambar track dengan `last_estimate_frame` = frame terakhir; daftar track dan indeks frame dibaca dalam satu lock | `60804fc` |
+| Baris `EFFECTIVE DETECTOR=... BACKEND=... PRECISION=...`: harness oa3 hanya menyimpan `DETECTOR`; baris itu juga muncul sebelum 7 baris `OA_*` (`grep -m 7 EFFECTIVE` jadi tidak lengkap) | 3 key terpisah (`DETECTOR`, `DETECTOR_BACKEND`, `DETECTOR_PRECISION`), dicetak setelah `oa3::P()` mencetak baris `OA_*` | `f1996ca` |
+| Cek overlap kalibrasi bisa terlewat diam-diam (`--forbid-config` opsional; config tanpa `seq_dir`) | `--forbid-config` wajib, gagal kalau tidak ada `seq_dir`, kutipan dibersihkan | `cef18d3` |
+| Cache kalibrasi lama dipakai ulang tanpa cek ONNX/ukuran input | `<cache>.meta.json` (sha256 ONNX, input, daftar gambar); cache dipakai ulang hanya kalau cocok | `cef18d3` |
+| Penyimpangan dari plan belum tercatat | dicatat di bagian 8 | (dokumen ini) |
+
+Diverifikasi setelah perbaikan: build bersih, smoke run bbox (semua detection dinamis punya `track_id`), urutan
+dan parse baris `EFFECTIVE` dengan regex harness, guard kalibrasi (12 folder sekuens terbaca, cache beda input ditolak).

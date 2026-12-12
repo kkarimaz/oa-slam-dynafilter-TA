@@ -86,3 +86,27 @@ Smoke test (172 gambar subset `walking_xyz`, 137 frame berisi orang):
 |---|---|---|---|---|---|
 | bbox | 3163 | 0 | 120.092 | 7080 dari 11.243 | 0,30 |
 | mask | 2974 | 0 | 79.008 | 4725 dari 9650 | 0,27 |
+
+## Fase 3: detection dinamis tidak masuk peta objek
+
+| File | Status | Isi |
+|---|---|---|
+| `src/Tracking.cc` | M | `SplitDetections`: kalau filtering aktif, detection dinamis **tidak** dimasukkan ke `current_frame_good_detections_` |
+| `include/Tracking.h` | M | komentar arti `GetCurrentFrameGoodDetections` |
+
+`current_frame_good_detections_` adalah satu-satunya input untuk asosiasi objek (`ObjectTrack::CreateNewObjectTrack`,
+`AddDetection`) dan untuk `RelocalizationFromObjects`. Jadi objek dinamis tidak pernah jadi object track,
+tidak pernah jadi `MapObject` (tidak ikut LBA objek, merge di `LocalObjectMapping`, atau `map_objects_*.obj`),
+dan tidak dipakai relokalisasi berbasis objek. `n_detections` di log tetap menghitung semua detection (statis + dinamis).
+
+Cek (print kategori sementara di pembuatan track, tidak di-commit), subset `walking_xyz`:
+
+| Mode | Track baru per kategori |
+|---|---|
+| `Enable: 0` | person (0): 7, chair (56): 5, dining table (60): 1, tv (62): 5, mouse (64): 2, keyboard (66): 1 |
+| bbox | person: 0, chair: 7, dining table: 1, tv: 6, mouse: 2, keyboard: 1 |
+| mask | person: 0, chair: 6, dining table: 1, tv: 5, mouse: 2, keyboard: 1 |
+
+Catatan: di subset ini baseline pun tidak pernah membuat landmark orang (`LANDMARK_NEW` kategori 0 = 0 di semua run),
+karena rekonstruksi ellipsoid orang yang bergerak gagal. Jadi efek fase 3 baru terlihat di sekuens di mana
+orangnya cukup diam untuk direkonstruksi (misalnya `sitting_*`).

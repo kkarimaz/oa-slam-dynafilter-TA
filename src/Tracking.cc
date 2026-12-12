@@ -674,9 +674,13 @@ void Tracking::SplitDetections(const std::vector<Detection::Ptr>& detections, co
     for (auto det : current_frame_detections_) {
         if (det->score > oa3::P().det_score) {
             // if (det->category_id != 73 && det->score > 0.5 ||  det->score > 0.7) { // for table scene to ignore book on the nappe
-            current_frame_good_detections_.push_back(det);
+            // Dynamic detections never reach the object association, so they never
+            // become object tracks / map objects, and object-based relocalization
+            // (which uses current_frame_good_detections_) ignores them too.
             if (dyn_settings_.IsDynamic(det->category_id))
                 current_frame_dynamic_detections_.push_back(det);
+            else
+                current_frame_good_detections_.push_back(det);
         }
     }
 
@@ -697,7 +701,7 @@ void Tracking::WriteDynamicLog(double timestamp)
     s.frame = current_frame_idx_ - 1;   // index of the image in rgb.txt, never reset
     s.timestamp = timestamp;
     s.state = static_cast<int>(mState);
-    s.n_detections = current_frame_good_detections_.size();
+    s.n_detections = current_frame_good_detections_.size() + current_frame_dynamic_detections_.size();
     s.n_dynamic = current_frame_dynamic_detections_.size();
     s.n_keypoints = mCurrentFrame.mvKeys.size();
     s.filter_ms = current_filter_ms_;

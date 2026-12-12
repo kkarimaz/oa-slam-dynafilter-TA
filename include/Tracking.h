@@ -175,6 +175,8 @@ public:
         return current_frame_detections_;
     }
 
+    // Detections above the score threshold that are not dynamic (all of them when
+    // the dynamic filtering is disabled).
     std::vector<Detection::Ptr> GetCurrentFrameGoodDetections() {
         return current_frame_good_detections_;
     }

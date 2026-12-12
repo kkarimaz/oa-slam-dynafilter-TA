@@ -32,6 +32,7 @@
 // #include "Utils.h"
 #include <ImageDetections.h>
 #include <DynamicObjects.h>
+#include "oa3_params.h"
 #include <TRTDetector.h>
 #include <System.h>
 #include <experimental/filesystem>
@@ -184,11 +185,12 @@ int main(int argc, char **argv)
                  "No detections will be obtained.\n";
   }
 
-  // One parseable line naming the detector actually used, for the run logs.
-  // The engine precision is not stored in the engine file: it is taken from a
-  // fp32/fp16/int8 token in the file name (build the engines with such names).
+  // Detector actually used, echoed for the run logs (printed after the System is
+  // created, i.e. after the OA_* EFFECTIVE lines). The engine precision is not stored
+  // in the engine file: it is taken from a fp32/fp16/int8 token in the file name.
+  std::string detector_backend = "none", detector_precision = "unknown";
   {
-    std::string backend = "none", precision = "unknown";
+    std::string &backend = detector_backend, &precision = detector_precision;
     if (extension == "onnx")
     {
       backend = "opencv-dnn-cpu";
@@ -208,8 +210,6 @@ int main(int argc, char **argv)
           break;
         }
     }
-    std::cout << "EFFECTIVE DETECTOR=" << detections_file << " BACKEND=" << backend
-              << " PRECISION=" << precision << std::endl;
   }
 
   // Relocalization mode
@@ -286,6 +286,14 @@ int main(int argc, char **argv)
   ORB_SLAM2::System SLAM(vocabulary_file, parameters_file,
                          ORB_SLAM2::System::MONOCULAR, use_viewer, use_ar_viewer, false);
   SLAM.SetRelocalizationMode(relocalization_mode);
+
+  // One key per line: the oa3 harness parses "EFFECTIVE <key>=<value>". oa3::P()
+  // prints the seven OA_* lines on its first call: force it first, so the run log
+  // still starts with them.
+  oa3::P();
+  std::cout << "EFFECTIVE DETECTOR=" << detections_file << "\n"
+            << "EFFECTIVE DETECTOR_BACKEND=" << detector_backend << "\n"
+            << "EFFECTIVE DETECTOR_PRECISION=" << detector_precision << std::endl;
 
   // Vector for tracking time statistics
   vector<float> vTimesTrack;

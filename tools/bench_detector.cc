@@ -254,7 +254,8 @@ int main(int argc, char** argv)
         return 1;
     }
     const std::string precision = PrecisionFromName(model, ext);
-    std::cout << "EFFECTIVE DETECTOR=" << model << " BACKEND=" << backend << " PRECISION=" << precision << "\n";
+    std::cout << "EFFECTIVE DETECTOR=" << model << "\nEFFECTIVE DETECTOR_BACKEND=" << backend
+              << "\nEFFECTIVE DETECTOR_PRECISION=" << precision << "\n";
 
     if (!dump_file.empty())
         return Dump(*detector, images, dump_file);

@@ -99,6 +99,7 @@ struct DynamicTrack
     BBox2 last_bbox;
     size_t last_seen_frame = 0;
     bool has_ellipsoid = false;
+    size_t last_estimate_frame = 0;                     // frame of the last ellipsoid update
     Eigen::Vector3d center = Eigen::Vector3d::Zero();   // world frame
     Eigen::Vector3d axes = Eigen::Vector3d::Zero();     // half-axes
     Eigen::Matrix3d R = Eigen::Matrix3d::Identity();    // orientation (world)
@@ -113,7 +114,9 @@ public:
     DynamicObjectTracker(double min_iou, int max_frames_unseen, int exclusion_dilation);
 
     // Associate the dynamic detections of a frame to tracks (Hungarian on 2D IoU,
-    // same category) and update the per-frame ellipsoid estimate.
+    // same category) and update the per-frame ellipsoid estimate. Must be called on
+    // every frame, also without dynamic detection, so that old tracks expire and
+    // the viewer only shows objects estimated in the current frame.
     // Tcw: 4x4 CV_32F camera pose, empty if tracking is not OK (no estimate then).
     // keys/map_points/outliers: current Frame features, used for the depth estimate.
     // Returns one log record per detection, in the order of `dets`.
@@ -124,9 +127,9 @@ public:
                                                const std::vector<bool>& outliers,
                                                double mean_depth);
 
-    // Thread-safe copy for the viewer.
-    std::vector<DynamicTrack> GetTracks() const;
-    size_t GetLastFrame() const;
+    // Thread-safe copy for the viewer, with the index of the last processed frame
+    // taken under the same lock.
+    std::vector<DynamicTrack> GetTracks(size_t* last_frame = nullptr) const;
 
     // Map reset: the world frame changes, drop everything.
     void Reset();

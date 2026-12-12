@@ -350,6 +350,7 @@ cv::Mat Tracking::GrabImageMonocular(const cv::Mat &im, const double &timestamp,
         auto t2 = high_resolution_clock::now();
         duration<double, std::milli> ms_double = t2 - t1;
 
+        UpdateDynamicObjects();
         mpFrameDrawer->Update(this);
         if (bOK)
             mpMapDrawer->SetCurrentCameraPose(mCurrentFrame.mTcw);
@@ -400,13 +401,7 @@ cv::Mat Tracking::GrabImageMonocular(const cv::Mat &im, const double &timestamp,
         //     std::cout << "    - tr " << tr->GetId() << " : " << tr->GetNbObservations() << "\n";
         // }
 
-        // Dynamic objects: per-frame ellipsoid estimate, kept out of the map
-        if (dyn_tracker_ && !current_frame_dynamic_detections_.empty()) {
-            cv::Mat Tcw = (mState == Tracking::OK) ? mCurrentFrame.mTcw : cv::Mat();
-            current_dynamic_records_ = dyn_tracker_->Update(current_frame_idx_ - 1, current_frame_dynamic_detections_,
-                                                            Tcw, K_, mCurrentFrame.mvKeys, mCurrentFrame.mvpMapPoints,
-                                                            mCurrentFrame.mvbOutlier, current_mean_depth_);
-        }
+        UpdateDynamicObjects();
 
         double MIN_2D_IOU_THRESH = oa3::P().iou2d;
         double MIN_3D_IOU_THRESH = oa3::P().iou3d;
@@ -705,6 +700,18 @@ void Tracking::SplitDetections(const std::vector<Detection::Ptr>& detections, co
 
     duration<double, std::milli> ms = high_resolution_clock::now() - t_start;
     current_filter_ms_ = ms.count();
+}
+
+void Tracking::UpdateDynamicObjects()
+{
+    // Per-frame ellipsoid estimate of the dynamic objects, kept out of the map. Called
+    // on every frame, also without dynamic detection, so that old tracks expire.
+    if (!dyn_tracker_)
+        return;
+    cv::Mat Tcw = (mState == Tracking::OK) ? mCurrentFrame.mTcw : cv::Mat();
+    current_dynamic_records_ = dyn_tracker_->Update(current_frame_idx_ - 1, current_frame_dynamic_detections_,
+                                                    Tcw, K_, mCurrentFrame.mvKeys, mCurrentFrame.mvpMapPoints,
+                                                    mCurrentFrame.mvbOutlier, current_mean_depth_);
 }
 
 void Tracking::WriteDynamicLog(double timestamp)

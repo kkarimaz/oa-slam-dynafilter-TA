@@ -259,6 +259,7 @@ std::vector<DynamicDetectionRecord> DynamicObjectTracker::Update(
                     tr->has_ellipsoid = true;
                 }
                 tr->R = Rwc;   // aligned with the current view
+                tr->last_estimate_frame = frame;
                 tr->depth_source = source;
                 tr->trail.push_back(tr->center);
                 if (tr->trail.size() > kTrailLength)
@@ -275,16 +276,12 @@ std::vector<DynamicDetectionRecord> DynamicObjectTracker::Update(
     return records;
 }
 
-std::vector<DynamicTrack> DynamicObjectTracker::GetTracks() const
+std::vector<DynamicTrack> DynamicObjectTracker::GetTracks(size_t* last_frame) const
 {
     std::unique_lock<std::mutex> lock(mutex_);
+    if (last_frame)
+        *last_frame = last_frame_;
     return tracks_;
-}
-
-size_t DynamicObjectTracker::GetLastFrame() const
-{
-    std::unique_lock<std::mutex> lock(mutex_);
-    return last_frame_;
 }
 
 void DynamicObjectTracker::Reset()

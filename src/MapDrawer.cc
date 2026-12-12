@@ -431,14 +431,14 @@ void MapDrawer::DrawDynamicObjects()
 {
     if (!dynamic_tracker_)
         return;
-    const std::vector<DynamicTrack> tracks = dynamic_tracker_->GetTracks();
-    const size_t frame = dynamic_tracker_->GetLastFrame();
+    size_t frame = 0;
+    const std::vector<DynamicTrack> tracks = dynamic_tracker_->GetTracks(&frame);
 
     glLineWidth(1);
     for (const auto& tr : tracks) {
-        // Only objects seen in the current frame: an old estimate of a moving
-        // object would be misleading.
-        if (!tr.has_ellipsoid || tr.last_seen_frame != frame)
+        // Only objects estimated in the current frame: an old estimate of a moving
+        // object (person gone, or tracking lost) would be misleading.
+        if (!tr.has_ellipsoid || tr.last_estimate_frame != frame)
             continue;
         glColor3f(0.9f, 0.0f, 0.0f);
         Ellipsoid ell(tr.axes, tr.R, tr.center);

@@ -209,6 +209,7 @@ protected:
     // Dynamic filtering: split the detections of the current frame into static and
     // dynamic ones and build the exclusion mask. Called before the Frame is created.
     void SplitDetections(const std::vector<Detection::Ptr>& detections, const cv::Size& image_size);
+    void UpdateDynamicObjects();
     void WriteDynamicLog(double timestamp);
 
     // Main tracking function. It is independent of the input sensor.

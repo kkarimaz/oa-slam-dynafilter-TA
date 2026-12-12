@@ -21,6 +21,7 @@
 #ifndef IMAGE_DETECTIONS_H
 #define IMAGE_DETECTIONS_H
 
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -60,11 +61,27 @@ private:
 };
 
 
+// Wall-clock duration of the stages of the last detect(cv::Mat) call, in ms.
+// inference_ms includes the host/device copies for TensorRT.
+struct DetectionTiming
+{
+    double preprocess_ms = 0.0;
+    double inference_ms = 0.0;
+    double postprocess_ms = 0.0;
+};
+
 class ImageDetectionsManager {
 public:
 
     ImageDetectionsManager() {}
     virtual ~ImageDetectionsManager() {}
+
+    DetectionTiming GetLastTiming() const { return last_timing_; }
+
+protected:
+    mutable DetectionTiming last_timing_;
+
+public:
 
     virtual std::vector<Detection::Ptr> detect(const std::string& name) const = 0;
     virtual std::vector<Detection::Ptr> detect(unsigned int idx) const = 0;

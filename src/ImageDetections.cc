@@ -155,13 +155,17 @@ namespace ORB_SLAM2
         const float NMS_THRESHOLD = 0.45;
         const int NUM_MASK_COEFS = 32; // yolov8n-seg punya 32 prototype masks
 
+        using clock = std::chrono::steady_clock;
+        const auto t_start = clock::now();
         cv::Mat result;
         cv::dnn::blobFromImage(img, result, 1.0 / 255, cv::Size(INPUT_WIDTH_, INPUT_HEIGHT_), cv::Scalar(), true, false);
+        const auto t_pre = clock::now();
 
         // Ambil SEMUA output layer (yolov8n-seg punya 2: deteksi + prototypes)
         std::vector<cv::Mat> predictions;
         network_->setInput(result);
         network_->forward(predictions, network_->getUnconnectedOutLayersNames());
+        const auto t_inf = clock::now();
 
         // output0: deteksi — shape [1, 4+nc+32, 8400]
         // output1: prototype masks — shape [1, 32, 160, 160]
@@ -268,6 +272,10 @@ namespace ORB_SLAM2
             Eigen::Vector4d bbox(bb.x, bb.y, bb.x + bb.width, bb.y + bb.height);
             detections.push_back(std::make_shared<Detection>(class_ids[idx], confidences[idx], bbox, mask_final));
         }
+        const auto t_end = clock::now();
+        last_timing_.preprocess_ms = std::chrono::duration<double, std::milli>(t_pre - t_start).count();
+        last_timing_.inference_ms = std::chrono::duration<double, std::milli>(t_inf - t_pre).count();
+        last_timing_.postprocess_ms = std::chrono::duration<double, std::milli>(t_end - t_inf).count();
         return detections;
     }
 

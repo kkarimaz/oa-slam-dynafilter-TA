@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(./Thirdparty/**)",
+      "Edit(./Vocabulary/**)",
+      "Write(./Thirdparty/**)",
+      "Write(./Vocabulary/**)",
+      "Bash(git commit *)",
+      "Bash(git reset *)",
+      "Bash(git checkout *)",
+      "Bash(rm *)"
+    ],
+    "deny": [
+      "Bash(git push *)",
+      "Edit(./Doc/DYNAMIC_FILTERING_PORTING.md)",
+      "Write(./Doc/DYNAMIC_FILTERING_PORTING.md)"
+    ]
+  }
+}

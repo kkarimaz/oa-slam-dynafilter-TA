@@ -28,5 +28,10 @@ __pycache__/
 *.oa3.orig
 /oa3_defaults.json
 
-# archify diagrams (local only)
+# Archify diagrams, generated pages and skills lockfile (local only)
 archify/
+/.archify/
+/skills-lock.json
+
+# OA-3 experiment harness (kept local, not versioned here)
+/oa3-agent/

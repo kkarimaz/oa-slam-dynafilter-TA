@@ -12,7 +12,7 @@ Arguments (optional): `$ARGUMENTS` = sequence names and/or configs to evaluate. 
 - OA-SLAM runs monocular. Evaluation protocol = manuscript protocol (`oa3-agent/catatan_oa3.md` §8): ATE RMSE with SE(3) Umeyama alignment without scale (`evo_ape -a`, `align_scale: false`), identity (untracked) poses dropped, RPE delta 1 frame. Do not change this without Khansa's approval.
 - Detection must be real-time (`.onnx` or `.engine`), never a precomputed `.json`.
 - Do not change weights, confidence 0.5, ORB or camera settings between compared configs; only the variable under test may differ.
-- Runs happen on the Jetson. From the laptop, prepare the config and the exact commands and ask Khansa to run them.
+- Runs happen on the Jetson. Check the machine with `uname -m`: on the Jetson (`aarch64`) run them directly, after checking that no other campaign is running (see CLAUDE.md "Environment"); on the laptop (`x86_64`) prepare the config and the exact commands and ask Khansa to run them.
 - Ask before rebuilding the fork, deleting results, or launching a full matrix.
 
 ## Procedure

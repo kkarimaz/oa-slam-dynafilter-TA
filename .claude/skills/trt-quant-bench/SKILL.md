@@ -13,9 +13,10 @@ description: Build TensorRT engines for YOLOv8n-seg in FP32, FP16 and INT8 on th
   (log: `oa3-agent/engine_build/trtexec_640_fp16.log`, details in `oa3-agent/catatan_oa3.md` §18).
   An older FP32 engine uses input 320 (superseded).
 - Model files are gitignored (`*.onnx`, `*.pt`, `*.engine`).
+- Tools for the steps below: `bin/bench_detector` and `tools/trt/` (`calibrate_int8.py`, `build_engines.sh`, `eval_map.py`, `quant_summary.py`). Follow `tools/trt/README.md` and do not write parallel scripts. Their TensorRT parts were written on the laptop and never compiled or run there: treat the first Jetson run as a test.
 
 ## Ground rules
-- Engines are tied to the GPU, TensorRT version and JetPack: build them on the Jetson (TensorRT 8.5.2.2, JetPack 5.1.3). This laptop has no CUDA/TensorRT: prepare scripts and tell Khansa exactly what to run there.
+- Engines are tied to the GPU, TensorRT version and JetPack: build them on the Jetson (TensorRT 8.5.2.2, JetPack 5.1.3). Check the machine with `uname -m`: on the Jetson (`aarch64`) build and benchmark directly, after checking that nothing heavy is running (see CLAUDE.md "Environment"); the laptop (`x86_64`) has no CUDA/TensorRT, so there only prepare scripts and tell Khansa exactly what to run.
 - Same ONNX file, same input size, same NMS / confidence thresholds (confidence 0.5) for all precisions. Only the precision may differ. The input size for the comparison (320 or 640) is an OPEN DECISION: ask Khansa, do not pick one.
 - INT8 calibration images must come from the same domain as the evaluation data but must not overlap with the evaluation sequences. Their location is not decided yet (see CLAUDE.md "Data"): ask, do not choose a folder yourself. Log which images were used.
 - `jetson_clocks` cannot be enabled (needs sudo, shared machine). Do not try to set clocks; record the power mode (`nvpmodel -q`, MAXN so far) and log `tegrastats` (started by Khansa with sudo) during measurements.

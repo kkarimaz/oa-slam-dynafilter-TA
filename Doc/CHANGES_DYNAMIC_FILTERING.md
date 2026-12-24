@@ -377,3 +377,16 @@ Cek fungsi: 40 frame `walking_xyz` untuk FP32, FP16, INT8 (TensorRT) dan ONNX (C
 
 Dokumen baru: `Doc/RINGKASAN_BIMBINGAN_DYNAMIC_FILTERING.md` (A, 2026-12-24), ringkasan uji bbox / mask / `SkipDuringInit`
 (60 run) dan uji cek gerak (45 run). Tidak ada perubahan kode.
+
+### Fase 8: metrik komputasi dan config campaign (2026-12-24, Jetson)
+
+Semua file di bawah ada di `oa3-agent/` (di-ignore git, jadi tidak ikut ter-commit).
+
+- **Ditambah `oa3/jtop_log.py`**: mencatat CPU, GPU, RAM, suhu, dan daya tiap 1 detik lewat service jtop, tanpa sudo. Dinyalakan dan dimatikan otomatis oleh runner kalau `execution.resource_logger: jtop`.
+- **Ditambah `oa3/summary.py`**: tabel akurasi, waktu/FPS, dan resource/daya per sekuens dan mode (`oa3_summary.csv`, `OA3_summary.md`).
+- **Diubah `oa3/evaluate.py`**: kolom baru untuk waktu (initial, SD, P95, total), FPS (mean, min, max), persentase frame yang selesai dalam satu periode kamera, waktu deteksi, energi per frame, ATE min, RPE SD/min, dan RPE rotasi (sebelumnya kosong kalau memakai evo). Nilai kolom lama lainnya tidak berubah (dicek ulang di 10 run uji margin).
+- **Diubah `oa3/tegra.py`**: rata-rata RAM, RAM sebelum run, dan total daya dalam watt.
+- **Diubah `oa3/runner.py`, `oa3/preflight.py`**: jumlah run bisa diatur per sekuens (`datasets.<seq>.runs`), dan waktu mulai/selesai pemrosesan frame dicatat supaya daya dan beban tidak ikut menghitung loading dan penyimpanan peta.
+- **Diubah `oa3_precision_filter.yaml`**: mask + `SkipDuringInit`, 5 run untuk TUM dan 10 run untuk Bonn, total 375 run. Belum dijalankan.
+
+Batasan: daya adalah jumlah rail modul dari jtop, bukan daya dari sumber listrik/baterai. CPU, GPU, RAM, dan daya diukur untuk seluruh mesin, bukan proses `oa-slam` saja.

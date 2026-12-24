@@ -4,6 +4,7 @@
 
 #include "DynamicObjects.h"
 #include "MapPoint.h"
+#include "oa3_params.h"
 
 #include <algorithm>
 #include <cmath>
@@ -52,7 +53,18 @@ DynamicFilteringSettings DynamicFilteringSettings::Load(const cv::FileStorage& f
     if (!n.empty())
         s.skip_during_init = static_cast<int>(n) != 0;
 
+    s.enable = oa3::env_int("OASLAM_DYNAMIC_FILTER", s.enable ? 1 : 0) != 0;
+    s.region = oa3::env_int("OASLAM_DYNAMIC_REGION", s.region) == REGION_MASK ? REGION_MASK : REGION_BBOX;
+    s.skip_during_init = oa3::env_int("OASLAM_DYNAMIC_SKIP_INIT", s.skip_during_init ? 1 : 0) != 0;
+
     return s;
+}
+
+void DynamicFilteringSettings::PrintEffective() const
+{
+    std::cout << "EFFECTIVE OASLAM_DYNAMIC_FILTER=" << (enable ? 1 : 0) << "\n"
+              << "EFFECTIVE OASLAM_DYNAMIC_REGION=" << region << "\n"
+              << "EFFECTIVE OASLAM_DYNAMIC_SKIP_INIT=" << (skip_during_init ? 1 : 0) << std::endl;
 }
 
 void DynamicFilteringSettings::Print() const

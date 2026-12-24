@@ -49,9 +49,14 @@ struct DynamicFilteringSettings
     // never become objects). For sequences where the excluded region prevents initialization.
     bool skip_during_init = false;
 
-    // Missing keys keep the defaults above; Enable defaults to 0.
+    // Missing keys keep the defaults above; Enable defaults to 0. Environment variables
+    // (0/1) override the YAML, to compare variants with the same binary and settings file:
+    // OASLAM_DYNAMIC_FILTER (Enable), OASLAM_DYNAMIC_REGION (Region),
+    // OASLAM_DYNAMIC_SKIP_INIT (SkipDuringInit).
     static DynamicFilteringSettings Load(const cv::FileStorage& fs);
     void Print() const;
+    // "EFFECTIVE <variable>=<value>" lines, parsed by the oa3 harness.
+    void PrintEffective() const;
 
     bool IsDynamic(unsigned int category_id) const {
         return enable && classes.count(static_cast<int>(category_id)) > 0;

@@ -138,9 +138,10 @@ int main(int argc, char **argv)
   }
 
   // An ignored class never reaches the dynamic filter: its features would stay in use.
+  ORB_SLAM2::DynamicFilteringSettings dyn_settings;
   {
     cv::FileStorage fs_settings(parameters_file, cv::FileStorage::READ);
-    auto dyn_settings = ORB_SLAM2::DynamicFilteringSettings::Load(fs_settings);
+    dyn_settings = ORB_SLAM2::DynamicFilteringSettings::Load(fs_settings);
     if (dyn_settings.enable)
     {
       for (int cat : classes_to_ignore)
@@ -294,6 +295,7 @@ int main(int argc, char **argv)
   std::cout << "EFFECTIVE DETECTOR=" << detections_file << "\n"
             << "EFFECTIVE DETECTOR_BACKEND=" << detector_backend << "\n"
             << "EFFECTIVE DETECTOR_PRECISION=" << detector_precision << std::endl;
+  dyn_settings.PrintEffective();
 
   // Vector for tracking time statistics
   vector<float> vTimesTrack;

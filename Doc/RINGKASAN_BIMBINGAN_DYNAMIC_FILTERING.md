@@ -257,7 +257,8 @@ bedanya cuma cek gerak. 3 sekuens x 3 mode x 5 run = 45 run, semuanya selesai ta
 
 **Efek filter biasa dibanding OFF:** ter-track lebih tinggi di `walking_xyz` dan `bonn_crowd2`, sama di `walking_static`.
 Di `bonn_crowd2` hasilnya juga lebih konsisten: run terburuknya 57%, sedangkan OFF 4%. ATE tidak membaik. Pola ini searah
-dengan DynaSLAM monokular (bagian 2.3). Selisih ter-track ini belum diuji statistik.
+dengan DynaSLAM monokular (bagian 2.3). Selisih ter-track ini belum diuji statistik, dan
+untuk Bonn perlu hati-hati karena variasi antar run-nya besar (bagian 5.1).
 
 **Statistik.** Mann-Whitney dengan koreksi Holm untuk 9 perbandingan: tidak ada selisih ATE yang signifikan (p terkecil
 setelah koreksi 0,14).
@@ -265,9 +266,20 @@ setelah koreksi 0,14).
 **Angka uji A dan B jangan dibandingkan langsung.** Implementasi filternya beda: di repo ini fitur dibuang saat ekstraksi
 (margin mask 10 px), di repo lama setelah ekstraksi (margin 5 px). Bandingkan antar mode di dalam satu uji saja.
 
-**Yang perlu dicek:** di `bonn_crowd2`, mask + `SkipDuringInit` cuma ter-track 19% (2-67%) di repo ini, tapi 64% (57-74%) di
-repo lama. Mungkin karena margin mask yang lebih besar atau cara membuang fiturnya, mungkin juga karena variasi antar run.
-Sebabnya belum diketahui, dan ini perlu dicek sebelum campaign.
+### 5.1 Uji tambahan: margin mask di `bonn_crowd2`
+
+Di `bonn_crowd2`, mask + `SkipDuringInit` cuma ter-track 19% (2-67%) di repo ini, tapi 64% (57-74%) di repo lama. Untuk
+mengecek apakah margin mask penyebabnya, margin 10 px dan 5 px dibandingkan di repo ini, 5 run per setting, bergantian.
+
+| Margin | Ter-track tiap run | Median ter-track | ATE (m) |
+|---|---|---|---|
+| 10 px | 0,4%, 43%, 50%, 52%, 53% | 50% | 0,068 (0,005-0,076) |
+| 5 px | 4%, 50%, 53%, 69%, 77% | 53% | 0,063 (0,033-0,076) |
+
+- **Margin tidak terbukti jadi penyebab.** Kedua setting hampir sama, dan masing-masing punya satu run yang gagal.
+- **Variasi antar run di sekuens ini sangat besar.** Setting 10 px yang sama persis menghasilkan median 19% di uji A dan
+  50% di uji ini. Jadi 5 run belum cukup untuk membedakan mode di `bonn_crowd2`, termasuk selisih di uji B.
+- Kemungkinan bahwa cara membuang fitur di repo lama lebih stabil belum bisa disingkirkan.
 
 ## 6. Ringkasan efek tiap opsi
 
@@ -307,7 +319,8 @@ belum bagus (0,21-0,22 m). Pengecualiannya bbox, yang meleset di semua run `walk
 
 ## 9. Langkah berikutnya
 
-1. Cari sebab beda hasil `bonn_crowd2` antara dua repo. Mulai dari margin mask 5 px di repo ini (cukup lewat YAML).
+1. Tetapkan jumlah run di campaign. Usulan: 10 run untuk sekuens Bonn, 5 run untuk TUM, karena variasi di
+   `bonn_crowd2` terlalu besar untuk 5 run. Margin mask tetap 10 px.
 2. Tetapkan mode filter. Usulan: mask + `SkipDuringInit`, tanpa cek gerak.
 3. Jalankan campaign: 12 sekuens x 5 run untuk CPU, FP32, FP16, dan INT8 dengan filter ON, plus FP16 dengan filter OFF
    (300 run). Config-nya sudah ada, tapi mode filternya masih harus diganti dari bbox.

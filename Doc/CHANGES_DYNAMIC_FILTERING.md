@@ -350,3 +350,30 @@ Subagent `diff-reviewer` membaca seluruh perubahan terhadap plan. Tidak ada masa
 
 Diverifikasi setelah perbaikan: build bersih, smoke run bbox (semua detection dinamis punya `track_id`), urutan
 dan parse baris `EFFECTIVE` dengan regex harness, guard kalibrasi (12 folder sekuens terbaca, cache beda input ditolak).
+
+### Fase 7: pencocokan dengan porting doc, persiapan campaign (2026-12-23, Jetson)
+
+Dicocokkan dengan `Doc/DYNAMIC_FILTER_PORTING.md`. Inti desainnya sama; perbedaan yang ditutup di fase ini: saklar
+ON/OFF tanpa mengubah YAML (porting doc 3.6) dan opsi tidak memfilter selama inisialisasi (porting doc 6.1).
+Cek gerak (motion check) sengaja ditunda.
+
+| File | Status | Isi |
+|---|---|---|
+| `include/DynamicObjects.h`, `src/DynamicObjects.cc` | M | key `DynamicFiltering.SkipDuringInit` (default 0); env var `OASLAM_DYNAMIC_FILTER`, `OASLAM_DYNAMIC_REGION`, `OASLAM_DYNAMIC_SKIP_INIT` (0/1) menimpa YAML; `PrintEffective` |
+| `src/Tracking.cc` | M | `SplitDetections`: mask tidak dibuat selama belum inisialisasi kalau `SkipDuringInit: 1`. Objek dinamis tetap tidak jadi landmark |
+| `Examples/oa-slam.cc` | M | cetak baris `EFFECTIVE OASLAM_DYNAMIC_*` untuk harness oa3 |
+| `Cameras/TUM1.yaml`, `TUM2.yaml`, `TUM3.yaml`, `bonn.yaml` | M | `DynamicFiltering.SkipDuringInit: 0` |
+
+Tanpa env var dan tanpa key baru, perilakunya sama dengan sebelumnya.
+
+Di luar git (`oa3-agent/` dan model di-ignore):
+- `oa3/common.py`, `oa3/runner.py`: `det_json` per cell dan perbaikan `--dry-run`, dari `dynamic-filter-oaslam`.
+- `oa3/preflight.py`: cek `det_json` per cell.
+- Path repo di `oa3_repeat5_gpu_fp16.yaml` dan `oa3_config_fp16.yaml` sekarang menunjuk ke repo ini.
+- Config baru `oa3_region_check.yaml` (bbox vs mask, 45 run) dan `oa3_precision_filter.yaml` (300 run, belum dijalankan).
+- `yolov8n-seg-640.onnx` serta engine FP32, FP16, dan INT8 (kalibrasi entropy, 492 frame) disalin dari `dynamic-filter-oaslam`.
+
+Cek fungsi: 40 frame `walking_xyz` untuk FP32, FP16, INT8 (TensorRT) dan ONNX (CPU) selesai; keypoint di region dinamis 0.
+
+Dokumen baru: `Doc/RINGKASAN_BIMBINGAN_DYNAMIC_FILTERING.md` (A, 2026-12-24), ringkasan uji bbox / mask / `SkipDuringInit`
+(60 run) dan uji cek gerak (45 run). Tidak ada perubahan kode.

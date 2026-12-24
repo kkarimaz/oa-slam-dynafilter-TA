@@ -45,6 +45,9 @@ struct DynamicFilteringSettings
     int region = REGION_BBOX;
     int dilation = 10;                      // px, applied to the exclusion region
     bool draw_ellipsoids = true;
+    // true: keep all features while the map is not initialized (dynamic detections still
+    // never become objects). For sequences where the excluded region prevents initialization.
+    bool skip_during_init = false;
 
     // Missing keys keep the defaults above; Enable defaults to 0.
     static DynamicFilteringSettings Load(const cv::FileStorage& fs);

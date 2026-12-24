@@ -71,3 +71,5 @@ DynamicFiltering.Region: 0
 DynamicFiltering.Dilation: 10
 # Draw the ellipsoids of dynamic objects in the map viewer
 DynamicFiltering.DrawEllipsoids: 1
+# 1 = do not exclude features until the map is initialized
+DynamicFiltering.SkipDuringInit: 0

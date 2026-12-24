@@ -48,6 +48,10 @@ DynamicFilteringSettings DynamicFilteringSettings::Load(const cv::FileStorage& f
     if (!n.empty())
         s.draw_ellipsoids = static_cast<int>(n) != 0;
 
+    n = fs["DynamicFiltering.SkipDuringInit"];
+    if (!n.empty())
+        s.skip_during_init = static_cast<int>(n) != 0;
+
     return s;
 }
 
@@ -66,6 +70,7 @@ void DynamicFilteringSettings::Print() const
     std::cout << "- Region: " << (region == REGION_MASK ? "mask" : "bbox") << "\n";
     std::cout << "- Dilation: " << dilation << " px\n";
     std::cout << "- DrawEllipsoids: " << (draw_ellipsoids ? 1 : 0) << "\n";
+    std::cout << "- SkipDuringInit: " << (skip_during_init ? 1 : 0) << "\n";
 }
 
 

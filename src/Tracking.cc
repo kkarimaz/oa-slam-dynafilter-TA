@@ -694,7 +694,8 @@ void Tracking::SplitDetections(const std::vector<Detection::Ptr>& detections, co
         }
     }
 
-    if (!current_frame_dynamic_detections_.empty())
+    const bool initializing = mState == NOT_INITIALIZED || mState == NO_IMAGES_YET;
+    if (!current_frame_dynamic_detections_.empty() && !(dyn_settings_.skip_during_init && initializing))
         current_exclusion_mask_ = BuildExclusionMask(current_frame_dynamic_detections_, image_size,
                                                      dyn_settings_.region, dyn_settings_.dilation);
 

@@ -1,20 +1,29 @@
 # Ringkasan untuk bimbingan: dynamic filtering di OA-SLAM
 
-Per 24 Desember 2026. Semua angka dari Jetson AGX Xavier, YOLOv8n-seg TensorRT FP16 input 640, SLAM monokular.
-Ini uji kecil untuk memilih setting, **bukan hasil akhir skripsi**. Campaign penuh belum dijalankan.
+Per 25 Desember 2026. Semua angka dari Jetson AGX Xavier, YOLOv8n-seg TensorRT FP16 input 640, SLAM monokular.
+Hasil utamanya campaign 375 run di bagian 5.2. Uji A dan B (bagian 4-5.1) adalah uji kecil untuk memilih setting.
 
 ## 1. Kesimpulan
 
-1. **Filter dinamis belum terbukti memperbaiki ATE dibanding OA-SLAM asli (filter OFF).** Tidak ada selisih ATE
-   yang signifikan di uji A (60 run) maupun uji B (45 run).
-2. **Membuang seluruh bbox orang merusak SLAM.** Di 2 dari 3 sekuens SLAM tidak pernah mulai (0 dari 5 run). Di sekuens
-   ketiga ATE-nya 2,4-4,6 m. Kalau memfilter, pakai mask segmentasi.
-3. **`SkipDuringInit` memperbaiki inisialisasi, bukan ATE.** Di `bonn_crowd2`, run yang berhasil mulai naik dari 2/5 ke
-   5/5, tapi tracking-nya masih sering hilang.
-4. **Cek gerak tidak lebih baik dari filter biasa.** Persentase ter-track-nya lebih rendah dari filter biasa di ketiga
-   sekuens, dan ATE-nya tidak berbeda signifikan. Usulan: pakai filter biasa (mask + `SkipDuringInit`).
-5. **ATE kita banyak dipengaruhi skala, bukan cuma bentuk trajektori.** Di `walking_xyz`, ATE 0,27-0,30 m hampir sama
-   dengan ATE kamera yang dianggap diam (bagian 3.2). Cara pelaporannya perlu diputuskan sebelum campaign (bagian 7).
+Dari campaign (375 run, 12 sekuens, bagian 5.2):
+
+1. **Filter dinamis tidak terbukti memperbaiki ATE maupun tracking** dibanding OA-SLAM asli (filter OFF). Di Bonn,
+   tracking malah cenderung lebih baik tanpa filter, tapi tidak signifikan setelah koreksi.
+2. **Kuantisasi tidak terbukti mengubah akurasi SLAM.** Tidak ada selisih ATE yang signifikan antara FP32, FP16, INT8,
+   dan CPU.
+3. **INT8 paling hemat** (deteksi 29,6 ms, 1,13 J per frame), tapi selisihnya dengan FP16 kecil. Perbedaan besar ada di
+   GPU vs CPU: sekitar 10 FPS vs 3 FPS.
+4. **Sistemnya belum real-time 30 FPS**, dan sebagian besar waktunya bukan di deteksi.
+
+Dari uji pemilihan setting (bagian 4-5.1):
+
+5. **Membuang seluruh bbox orang merusak SLAM.** Di 2 dari 3 sekuens SLAM tidak pernah mulai (0 dari 5 run). Kalau
+   memfilter, pakai mask segmentasi.
+6. **`SkipDuringInit` memperbaiki inisialisasi, bukan ATE.**
+7. **Cek gerak tidak lebih baik dari filter biasa**, jadi tidak dipakai di campaign.
+
+**ATE kita banyak dipengaruhi skala, bukan cuma bentuk trajektori.** Di `walking_xyz`, ATE 0,27-0,30 m hampir sama dengan
+ATE kamera yang dianggap diam (bagian 3.2). Cara pelaporannya masih perlu diputuskan (bagian 7).
 
 ## 2. Apa yang dibandingkan
 
@@ -281,13 +290,98 @@ mengecek apakah margin mask penyebabnya, margin 10 px dan 5 px dibandingkan di r
   50% di uji ini. Jadi 5 run belum cukup untuk membedakan mode di `bonn_crowd2`, termasuk selisih di uji B.
 - Kemungkinan bahwa cara membuang fitur di repo lama lebih stabil belum bisa disingkirkan.
 
+### 5.2 Campaign: presisi dan filter ON/OFF (hasil utama)
+
+Repo ini, 12 sekuens (9 TUM, 3 Bonn), 5 run per mode untuk TUM dan 10 untuk Bonn, total 375 run, 24-25 Desember 2026.
+Semua run selesai tanpa crash dan tanpa pengulangan. Semua presisi memakai filter ON (mask + `SkipDuringInit`, margin
+10 px), ditambah satu mode FP16 dengan filter OFF. CPU = YOLO di CPU Jetson lewat OpenCV DNN, lainnya TensorRT di GPU.
+
+**ATE `-a` dalam meter, median (min-maks):**
+
+| Sekuens | n | FP32 | FP16 | INT8 | CPU FP32 | FP16, filter OFF |
+|---|---|---|---|---|---|---|
+| `fr3_sitting_xyz` | 5 | 0,305 (0,296-0,313) | 0,311 (0,305-0,388) | 0,315 (0,311-0,321) | 0,311 (0,303-0,314) | 0,295 (0,270-0,324) |
+| `fr3_walking_half` | 5 | 0,449 (0,311-0,469) | 0,445 (0,397-33,441) | 0,445 (0,369-17,570) | 0,445 (0,426-0,447) | 0,441 (0,377-0,863) |
+| `fr3_walking_xyz` | 5 | 0,294 (0,279-5,044) | 0,284 (0,249-0,505) | 0,271 (0,209-0,284) | 0,285 (0,277-0,287) | 0,269 (0,219-0,297) |
+| `fr2_desk_w_person` | 5 | 1,346 (0,491-1,408) | 1,412 (0,874-215,929) | 1,399 (0,983-1,436) | 1,251 (1,236-1,376) | 1,303 (0,502-1,397) |
+| `fr3_walking_static` | 5 | 0,119 (0,066-0,204) | 0,253 (0,029-0,290) | 0,166 (0,087-9,068) | 0,095 (0,074-0,260) | 0,098 (0,022-2,028) |
+| `fr3_walking_rpy` | 5 | 0,172 (0,110-0,174) | 0,163 (0,124-0,181) | 0,151 (0,128-0,168) | 0,161 (0,145-0,179) | 0,143 (0,042-0,168) |
+| `bonn_crowd` | 10 | 0,097 (0,067-27,455) | 0,139 (0,070-6,907) | 0,175 (0,044-19,106) | 0,068 (0,063-0,089) | 0,081 (0,065-16,767) |
+| `bonn_person_track` | 10 | 0,180 (0,022-0,337) | 0,165 (0,024-10,144) | 0,158 (0,042-0,478) | 0,136 (0,035-0,429) | 0,471 (0,123-16,642) |
+| `bonn_crowd2` | 10 | 0,050 (0,022-0,074) | 0,069 (0,024-0,123) | 0,066 (0,015-0,073) | 0,072 (0,051-0,079) | 0,099 (0,065-0,299) |
+| `fr1_desk2` | 5 | 0,706 (0,598-2,958) | 0,697 (0,156-2,790) | 1,616 (0,510-2,231) | 2,171 (0,677-2,756) | 0,722 (0,408-2,304) |
+| `fr1_room` | 5 | 0,484 (0,182-0,536) | 0,458 (0,412-0,493) | 0,476 (0,444-0,617) | 0,442 (0,418-0,468) | 0,446 (0,093-0,504) |
+| `fr2_pioneer_slam` | 5 | 1,551 (1,461-1,765) | 1,066 (0,751-1,500) | 1,519 (0,698-1,731) | 1,543 (1,262-1,699) | 1,376 (0,689-1,713) |
+
+**Persentase ter-track, median (min-maks):**
+
+| Sekuens | n | FP32 | FP16 | INT8 | CPU FP32 | FP16, filter OFF |
+|---|---|---|---|---|---|---|
+| `fr3_sitting_xyz` | 5 | 96% (95-96) | 96% (96-96) | 96% (94-96) | 96% (96-96) | 96% (96-96) |
+| `fr3_walking_half` | 5 | 98% (95-100) | 100% (95-100) | 97% (87-100) | 97% (97-99) | 98% (94-100) |
+| `fr3_walking_xyz` | 5 | 98% (95-99) | 97% (96-99) | 95% (88-99) | 96% (91-97) | 98% (90-99) |
+| `fr2_desk_w_person` | 5 | 97% (97-97) | 97% (97-97) | 97% (97-97) | 97% (97-97) | 97% (97-97) |
+| `fr3_walking_static` | 5 | 93% (50-93) | 64% (28-94) | 93% (21-95) | 93% (93-93) | 93% (66-93) |
+| `fr3_walking_rpy` | 5 | 88% (9-93) | 91% (87-94) | 86% (79-92) | 82% (65-89) | 87% (1-91) |
+| `bonn_crowd` | 10 | 83% (17-98) | 80% (27-97) | 83% (11-93) | 74% (21-97) | 83% (26-98) |
+| `bonn_person_track` | 10 | 27% (4-57) | 39% (4-68) | 32% (6-90) | 24% (3-77) | 58% (14-95) |
+| `bonn_crowd2` | 10 | 17% (1-73) | 54% (3-71) | 66% (1-79) | 74% (36-84) | 68% (54-78) |
+| `fr1_desk2` | 5 | 85% (82-87) | 82% (63-85) | 85% (81-85) | 85% (82-87) | 82% (74-85) |
+| `fr1_room` | 5 | 30% (21-35) | 35% (29-50) | 35% (29-54) | 29% (28-30) | 35% (20-37) |
+| `fr2_pioneer_slam` | 5 | 50% (45-72) | 44% (6-56) | 49% (22-68) | 72% (44-79) | 44% (22-52) |
+
+**Komputasi, rata-rata 12 sekuens:**
+
+| Metrik | FP32 | FP16 | INT8 | CPU FP32 | FP16, filter OFF |
+|---|---|---|---|---|---|
+| Waktu frame pertama (ms) | 506 | 468 | 445 | 732 | 471 |
+| Waktu per frame, mean (ms) | 99,9 | 100,8 | 96,1 | 323,1 | 97,1 |
+| Waktu per frame, median (ms) | 96,6 | 97,5 | 93,3 | 319,3 | 93,4 |
+| Waktu deteksi, mean (ms) | 32,8 | 32,3 | 29,6 | 255,6 | 32,3 |
+| FPS mean | 10,3 | 10,3 | 10,8 | 3,1 | 10,6 |
+| FPS min | 4,6 | 4,8 | 4,9 | 2,3 | 4,8 |
+| FPS max | 14,7 | 14,7 | 15,4 | 3,6 | 14,9 |
+| CPU rata-rata (%) | 24,2 | 24,0 | 24,7 | 49,6 | 25,0 |
+| GPU rata-rata (%) | 20,2 | 19,8 | 19,9 | 0,0 | 21,6 |
+| RAM maksimum (MB) | 4996 | 4987 | 4986 | 4672 | 4998 |
+| Daya rata-rata (W) | 13,2 | 11,9 | 11,7 | 13,8 | 12,0 |
+| Energi per frame (J) | 1,32 | 1,20 | 1,13 | 4,45 | 1,17 |
+
+Waktu per frame = baca gambar + preprocessing + deteksi + SLAM. Daya adalah jumlah sensor di modul Jetson, bukan daya dari
+baterai. CPU, GPU, RAM, dan daya diukur untuk seluruh mesin.
+
+**Filter ON vs OFF (FP16):**
+- **ATE tidak berbeda signifikan.** Tidak ada bukti filter memperbaiki maupun merusak ATE.
+- **Di Bonn, tracking cenderung lebih baik dengan filter OFF**: mediannya lebih tinggi di ketiga sekuens (p = 0,02), tapi
+  tidak lagi signifikan setelah koreksi Holm (p = 0,11). Ini uji tambahan, bukan bagian dari uji utama.
+- Di `bonn_person_track`, OFF ter-track lebih lama tapi ATE-nya lebih besar. ATE dihitung dari frame yang berbeda, jadi
+  dua angka ini harus dibaca bersama.
+- Keuntungan filter di `bonn_crowd2` pada uji B **tidak terulang** di sini dengan 10 run.
+
+**Presisi (FP32 / FP16 / INT8 / CPU):**
+- **ATE tidak berbeda signifikan** di semua perbandingan. Variasi antar run besar, jadi ini berarti "tidak terdeteksi
+  perbedaan", bukan "terbukti sama".
+- **GPU vs CPU** adalah perbedaan terbesar: dengan FP16, FPS sekitar 3,3x lebih tinggi dan energi per frame sekitar 3,7x lebih hemat.
+- **FP32 ke FP16** menurunkan daya sekitar 1,4 W (konsisten di 12 sekuens), tapi hampir tidak mempercepat deteksi.
+- **INT8** punya waktu deteksi dan energi per frame terendah di semua 12 sekuens. Selisihnya dengan FP16 kecil.
+- **Belum real-time 30 FPS.** Sekitar dua pertiga waktu per frame ada di luar deteksi, jadi mempercepat YOLO lagi tidak
+  banyak membantu.
+- **Akurasi deteksi INT8 tetap turun.** Di cek terpisah, INT8 menemukan sekitar 69% objek yang ditemukan FP32 (khusus
+  orang 95%).
+
+**Statistik.** Uji utama: stratified rank test (van Elteren) atas ATE di 12 sekuens, koreksi Holm untuk 5 perbandingan.
+Tidak ada efek yang bisa diklaim. Jumlah run dengan ATE > 1 m, dari 75 per mode (FP32 / FP16 / INT8 / CPU / filter OFF):
+15 / 13 / 16 / 14 / 14. Jadi masalah skala muncul di semua mode.
+
 ## 6. Ringkasan efek tiap opsi
+
+Dari uji A dan B. Hasil campaign ada di bagian 5.2.
 
 | Opsi | ATE | Tracking dan inisialisasi | Penilaian |
 |---|---|---|---|
 | bbox | Jauh lebih buruk, atau tidak ada | Gagal mulai di 2 dari 3 sekuens | Jangan dipakai |
 | mask | Tidak lebih baik dari OFF | Baik di TUM, hampir selalu gagal di `bonn_crowd2` | Lebih aman dari bbox |
-| + `SkipDuringInit` | Tidak ada perbaikan yang terbukti | Semua run berhasil mulai. Di uji B, ter-track sama atau lebih tinggi dari OFF | **Usulan untuk campaign** |
+| + `SkipDuringInit` | Tidak ada perbaikan yang terbukti | Semua run berhasil mulai. Di uji B, ter-track sama atau lebih tinggi dari OFF | Dipakai di campaign, tidak terbukti lebih baik dari OFF |
 | + cek gerak | Tidak ada perbaikan yang terbukti | Di bawah filter biasa di ketiga sekuens | Tidak perlu dipindahkan ke repo ini |
 
 **Soal ATE yang meledak (sampai 18-30 m).** Ini terjadi juga dengan filter OFF: 2 dari 5 run di `walking_xyz` uji B dan 1
@@ -302,13 +396,17 @@ belum bagus (0,21-0,22 m). Pengecualiannya bbox, yang meleset di semua run `walk
 2. **Apakah cukup filter biasa, tanpa cek gerak?** Di uji B cek gerak tidak memberi keuntungan.
 3. **Apakah persentase ter-track dan jumlah run gagal boleh jadi metrik utama bersama ATE?** Tanpa itu, run yang cuma
    sempat ter-track sebentar kelihatan bagus.
-4. **Kalau ATE filter akhirnya tidak lebih baik dari OFF, apakah boleh dilaporkan sebagai temuan?** DynaSLAM monokular
-   juga begitu (bagian 2.3).
-5. **Perbandingan CPU / FP32 / FP16 / INT8:** apakah CPU yang dimaksud CPU Jetson, dan apakah harus diuji dengan filter ON?
+4. **Filter tidak terbukti lebih baik dari OFF di campaign. Apakah boleh dilaporkan sebagai temuan?** ATE DynaSLAM
+   monokular juga tidak membaik (bagian 2.3).
+5. **Apakah fokus skripsi boleh digeser ke kuantisasi?** Usulan: INT8 menghemat waktu deteksi dan energi tanpa penurunan
+   akurasi SLAM yang terdeteksi.
+6. **Apakah ICL-NUIM di proposal masih wajib?** Setahu kami dataset itu statis dan tanpa orang, jadi tidak bisa menguji
+   filter dinamis. Kalau tetap perlu, bisa dijalankan sebagai campaign terpisah.
 
 ## 8. Keterbatasan
 
-- Baru 3 sekuens, dan maksimal 5 run per mode.
+- Campaign: filter OFF cuma diuji dengan FP16. Daya diukur per 1 detik, dan waktu deteksi dicatat dalam milidetik bulat.
+- Uji A dan B cuma memakai 3 sekuens dan maksimal 5 run per mode.
 - Uji B terhenti setelah 26 run dan dilanjutkan sekitar 13 jam kemudian. Semua run `bonn_crowd2` ada di bagian kedua, dan urutannya
   tetap selang-seling antar mode.
 - Run bbox dan mask di uji A hampir identik satu sama lain (misalnya inisialisasinya selalu di frame yang sama), dan
@@ -319,11 +417,10 @@ belum bagus (0,21-0,22 m). Pengecualiannya bbox, yang meleset di semua run `walk
 
 ## 9. Langkah berikutnya
 
-1. Tetapkan jumlah run di campaign. Usulan: 10 run untuk sekuens Bonn, 5 run untuk TUM, karena variasi di
-   `bonn_crowd2` terlalu besar untuk 5 run. Margin mask tetap 10 px.
-2. Tetapkan mode filter. Usulan: mask + `SkipDuringInit`, tanpa cek gerak.
-3. Jalankan campaign: 12 sekuens x 5 run untuk CPU, FP32, FP16, dan INT8 dengan filter ON, plus FP16 dengan filter OFF
-   (300 run). Config-nya sudah ada, tapi mode filternya masih harus diganti dari bbox.
+1. Minta keputusan dosen untuk pertanyaan di bagian 7, terutama koreksi skala, fokus skripsi, dan ICL-NUIM.
+2. Kalau ICL-NUIM tetap perlu: siapkan data, ground truth, dan YAML kamera, lalu jalankan dengan binary dan engine yang
+   sama.
+3. Kalau ATE dengan koreksi skala disetujui: hitung dari trajektori yang sudah tersimpan, tanpa menjalankan ulang.
 
 ## 10. Sumber data
 
@@ -331,6 +428,8 @@ belum bagus (0,21-0,22 m). Pengecualiannya bbox, yang meleset di semua run `walk
 |---|---|
 | Uji A | `oa3-agent/oa3_region_check.yaml`, `oa3-agent/results_region_check/` (commit `461fd9d` + perubahan yang belum di-commit) |
 | Uji B | `/home/itmcs/khansa/dynamic-filter-oaslam/oa3-agent/motion_check_pilot.yaml` dan `results_motion_check/` (commit `92a2e9f`) |
+| Uji margin | `oa3-agent/oa3_dilation_check.yaml`, `oa3-agent/results_dilation_check/` |
+| Campaign | `oa3-agent/oa3_precision_filter.yaml`, `oa3-agent/results_precision_filter/` (`OA3_summary.md`, `OA3_stats.md`) |
 | Perubahan kode | `Doc/CHANGES_DYNAMIC_FILTERING.md` |
 
 Folder hasil tidak ikut git, jadi cuma ada di Jetson.

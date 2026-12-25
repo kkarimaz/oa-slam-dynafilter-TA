@@ -387,6 +387,6 @@ Semua file di bawah ada di `oa3-agent/` (di-ignore git, jadi tidak ikut ter-comm
 - **Diubah `oa3/evaluate.py`**: kolom baru untuk waktu (initial, SD, P95, total), FPS (mean, min, max), persentase frame yang selesai dalam satu periode kamera, waktu deteksi, energi per frame, ATE min, RPE SD/min, dan RPE rotasi (sebelumnya kosong kalau memakai evo). Nilai kolom lama lainnya tidak berubah (dicek ulang di 10 run uji margin).
 - **Diubah `oa3/tegra.py`**: rata-rata RAM, RAM sebelum run, dan total daya dalam watt.
 - **Diubah `oa3/runner.py`, `oa3/preflight.py`**: jumlah run bisa diatur per sekuens (`datasets.<seq>.runs`), dan waktu mulai/selesai pemrosesan frame dicatat supaya daya dan beban tidak ikut menghitung loading dan penyimpanan peta.
-- **Diubah `oa3_precision_filter.yaml`**: mask + `SkipDuringInit`, 5 run untuk TUM dan 10 run untuk Bonn, total 375 run. Belum dijalankan.
+- **Diubah `oa3_precision_filter.yaml`**: mask + `SkipDuringInit`, 5 run untuk TUM dan 10 run untuk Bonn, total 375 run. Dijalankan 24-25 Desember 2026 lewat `run_precision_filter.sh`, semuanya selesai. Hasilnya ada di `Doc/RINGKASAN_BIMBINGAN_DYNAMIC_FILTERING.md` bagian 5.2.
 
 Batasan: daya adalah jumlah rail modul dari jtop, bukan daya dari sumber listrik/baterai. CPU, GPU, RAM, dan daya diukur untuk seluruh mesin, bukan proses `oa-slam` saja.
